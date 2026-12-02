@@ -1,0 +1,3 @@
+# AGP will combine all keep rule files in src/main/keepRules to pass to R8
+# Ktor's IntellijIdeaDebugDetector references JMX which is not available on Android
+-dontwarn java.lang.management.**
