@@ -42,10 +42,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow as TextShadow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,7 +63,10 @@ import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerDrawerType
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerIntent
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerState
 import com.fiepi.media.app.ui.theme.AppTheme
+import com.fiepi.media.app.ui.utils.formatEndTime
+import com.fiepi.media.app.ui.utils.formatRemainingTime
 import com.fiepi.media.app.ui.utils.formatTime
+import kotlinx.coroutines.delay
 import com.fiepi.media.domain.model.media.MediaFile
 import com.fiepi.media.domain.model.preferences.PlayerAction
 import com.fiepi.media.domain.model.preferences.PlayerLayoutOptions
@@ -137,48 +147,84 @@ fun PlayerBottomBar(
             }
         }
         // Time Info & Slider
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { RoundedCornerShape(8.dp) },
-                    effects = {
-                        if (options.blur || options.lens) {
-                            vibrancy()
-                        }
-                    },
-                    highlight = {
-                        Highlight(
-                            width = 0.dp
-                        )
-                    },
-                    shadow = { Shadow.Default },
-                    innerShadow = { InnerShadow.Default },
-                    onDrawSurface = { drawRect(Color.Black.copy(alpha = options.alpha)) }
-                )
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            PlayerTimeText(
-                text = formatTime(
-                    millis = state.displayPosition,
-                    referenceMillis = state.playback.duration
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { RoundedCornerShape(8.dp) },
+                        effects = {
+                            if (options.blur || options.lens) {
+                                vibrancy()
+                            }
+                        },
+                        highlight = {
+                            Highlight(
+                                width = 0.dp
+                            )
+                        },
+                        shadow = { Shadow.Default },
+                        innerShadow = { InnerShadow.Default },
+                        onDrawSurface = { drawRect(Color.Black.copy(alpha = options.alpha)) }
+                    )
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                PlayerTimeText(
+                    text = formatTime(
+                        millis = state.displayPosition,
+                        referenceMillis = state.playback.duration
+                    )
                 )
-            )
 
-            PlayerProgressBar(
-                modifier = Modifier.weight(1f),
-                displayPosition = state.displayPosition,
-                bufferedPosition = state.playback.bufferedPosition,
-                duration = state.playback.duration,
-                seekBarStyle = state.uiOptions.seekBarStyle,
-                onIntent = onIntent
-            )
+                PlayerProgressBar(
+                    modifier = Modifier.weight(1f),
+                    displayPosition = state.displayPosition,
+                    bufferedPosition = state.playback.bufferedPosition,
+                    duration = state.playback.duration,
+                    seekBarStyle = state.uiOptions.seekBarStyle,
+                    onIntent = onIntent
+                )
 
-            PlayerTimeText(text = formatTime(state.playback.duration))
+                val durationText = if (state.uiOptions.showRemainingTime) {
+                    formatRemainingTime(
+                        positionMillis = state.displayPosition,
+                        durationMillis = state.playback.duration
+                    )
+                } else {
+                    formatTime(state.playback.duration)
+                }
+                val toggleRemainingTimeDesc = stringResource(R.string.player_control_toggle_remaining_time)
+                PlayerTimeText(
+                    text = durationText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(
+                            onClickLabel = toggleRemainingTimeDesc,
+                            onClick = rememberHapticClickHandler {
+                                onIntent(PlayerIntent.ToggleRemainingTime)
+                            }
+                        )
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                )
+            }
+
+            if (state.playback.duration > 0L) {
+                PlayerEndTimeText(
+                    positionMillis = state.displayPosition,
+                    durationMillis = state.playback.duration,
+                    playbackSpeed = state.playback.playbackSpeed,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(horizontal = 24.dp)
+                )
+            }
         }
 
         Row(
@@ -342,6 +388,43 @@ private fun PlayerTimeText(
             fontFeatureSettings = "tnum", // Tabular numbers
         ),
         color = Color.White,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun PlayerEndTimeText(
+    positionMillis: Long,
+    durationMillis: Long,
+    playbackSpeed: Float,
+    modifier: Modifier = Modifier
+) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val current = System.currentTimeMillis()
+            nowMillis = current
+            delay(1000L - (current % 1000L))
+        }
+    }
+    val endTime = formatEndTime(
+        nowMillis = nowMillis,
+        positionMillis = positionMillis,
+        durationMillis = durationMillis,
+        playbackSpeed = playbackSpeed
+    )
+    Text(
+        text = stringResource(R.string.player_ends_at, endTime),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFeatureSettings = "tnum",
+            shadow = TextShadow(
+                color = Color.Black.copy(alpha = 0.8f),
+                offset = Offset(1f, 1f),
+                blurRadius = 2f
+            )
+        ),
+        color = Color.White.copy(alpha = 0.9f),
+        maxLines = 1,
         modifier = modifier
     )
 }

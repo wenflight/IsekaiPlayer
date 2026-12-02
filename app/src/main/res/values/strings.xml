@@ -288,6 +288,8 @@
     <string name="player_control_unlock">Unlock controls</string>
     <string name="player_control_enter_pip">Enter PiP</string>
     <string name="player_control_osd">OSD</string>
+    <string name="player_ends_at">Ends at %s</string>
+    <string name="player_control_toggle_remaining_time">Toggle remaining time</string>
     <string name="player_osd_none">Off</string>
     <string name="player_osd_stats_header_title">Info</string>
     <string name="player_osd_stats_general">General Stats (P1)</string>

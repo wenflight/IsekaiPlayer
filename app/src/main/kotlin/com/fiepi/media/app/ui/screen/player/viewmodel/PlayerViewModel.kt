@@ -437,6 +437,15 @@ class PlayerViewModel(
                 }
             }
 
+            PlayerIntent.ToggleRemainingTime -> {
+                viewModelScope.launch {
+                    val current = useCases.playerPrefs.getPlayerOptions().first()
+                    useCases.playerPrefs.updatePlayerOptions(
+                        current.copy(showRemainingTime = !current.showRemainingTime)
+                    )
+                }
+            }
+
             PlayerIntent.TakeScreenshot -> {
                 if (Environment.isExternalStorageManager()) {
                     viewModelScope.launch {

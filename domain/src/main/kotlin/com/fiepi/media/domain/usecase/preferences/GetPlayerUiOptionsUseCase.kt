@@ -38,6 +38,7 @@ class GetPlayerUiOptionsUseCase(
     ) { player, audio, gesture ->
         PlayerUiOptions(
             seekBarStyle = player.seekBarStyle,
+            showRemainingTime = player.showRemainingTime,
             autoHideDurationSeconds = player.autoHideDurationSeconds,
             seekDurationSeconds = player.seekDurationSeconds,
             doubleTapSeekDurationSeconds = gesture.doubleTapSeekDurationSeconds,

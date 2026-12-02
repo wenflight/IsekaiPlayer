@@ -288,6 +288,8 @@
     <string name="player_control_unlock">잠금 해제</string>
     <string name="player_control_enter_pip">PIP 모드 전환</string>
     <string name="player_control_osd">OSD 정보</string>
+    <string name="player_ends_at">%s에 종료</string>
+    <string name="player_control_toggle_remaining_time">남은 시간 표시 전환</string>
     <string name="player_osd_none">끄기</string>
     <string name="player_osd_stats_header_title">정보</string>
     <string name="player_osd_stats_general">일반 통계 (P1)</string>

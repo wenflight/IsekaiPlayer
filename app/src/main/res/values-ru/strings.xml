@@ -288,6 +288,8 @@
     <string name="player_control_unlock">Разблокировать</string>
     <string name="player_control_enter_pip">Режим «Картинка в картинке»</string>
     <string name="player_control_osd">Информация OSD</string>
+    <string name="player_ends_at">Закончится в %s</string>
+    <string name="player_control_toggle_remaining_time">Переключить отображение оставшегося времени</string>
     <string name="player_osd_none">Выкл</string>
     <string name="player_osd_stats_header_title">Информация</string>
     <string name="player_osd_stats_general">Общая статистика (P1)</string>

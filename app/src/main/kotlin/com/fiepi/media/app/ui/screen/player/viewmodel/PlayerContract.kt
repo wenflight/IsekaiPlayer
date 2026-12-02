@@ -154,6 +154,7 @@ sealed interface PlayerIntent {
 
     data class SetOsdVisible(val visible: Boolean) : PlayerIntent
     data class SetOsdPage(val page: Int) : PlayerIntent
+    object ToggleRemainingTime : PlayerIntent
 
     // System functions
     object TogglePiP : PlayerIntent
