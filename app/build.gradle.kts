@@ -129,6 +129,8 @@ dependencies {
     implementation(project(":domain"))
     implementation(project(":data"))
     implementation(project(":player"))
+    implementation(project(":cast-protocol"))
+    implementation(libs.okhttp3)
 
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.ui.unit)

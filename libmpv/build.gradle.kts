@@ -39,7 +39,7 @@ android {
     }
 
     defaultConfig {
-        minSdk = config.versions.android.minSdk.get().toInt()
+        minSdk = 26
 
         ndk {
             listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").onEach { abiName ->

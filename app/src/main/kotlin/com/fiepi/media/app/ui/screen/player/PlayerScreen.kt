@@ -54,7 +54,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.ui.components.AppBackHandler
+import com.fiepi.media.app.ui.screen.player.components.CastDeviceDialog
+import com.fiepi.media.app.ui.screen.player.components.CastRemoteOverlay
 import com.fiepi.media.app.ui.screen.player.components.LocalBackdrop
 import com.fiepi.media.app.ui.screen.player.components.LocalButtonEffectOptions
 import com.fiepi.media.app.ui.screen.player.components.PlayerControls
@@ -73,6 +76,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 /**
  * Stateful entry point for the Player Screen.
@@ -82,9 +86,18 @@ import kotlinx.coroutines.launch
 fun PlayerScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
-    onEnterPiP: () -> Unit
+    onEnterPiP: () -> Unit,
+    castSessionManager: CastSessionManager = koinInject()
 ) {
     val state by viewModel.state.collectAsState()
+    val castState by castSessionManager.uiState.collectAsState()
+    var showCastDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(castState.activeDevice) {
+        if (castState.activeDevice != null) {
+            showCastDialog = false
+        }
+    }
     val playlistPagingItems = viewModel.playlistItemPagingFlow.collectAsLazyPagingItems()
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -210,10 +223,52 @@ fun PlayerScreen(
                                 viewModel.sendIntent(PlayerIntent.SetControlsVisible(false))
                                 drawerState.open()
                             }
+                        },
+                        isCasting = castState.activeDevice != null,
+                        onOpenCastDialog = {
+                            castSessionManager.refreshDevices()
+                            showCastDialog = true
                         }
                     )
                 }
             }
+        }
+
+        if (castState.activeDevice != null) {
+            CastRemoteOverlay(
+                castState = castState,
+                showRemainingTime = state.uiOptions.showRemainingTime,
+                onToggleRemainingTime = { viewModel.sendIntent(PlayerIntent.ToggleRemainingTime) },
+                onBack = onBack,
+                onSwitchDevice = {
+                    castSessionManager.refreshDevices()
+                    showCastDialog = true
+                },
+                onStopCast = { castSessionManager.stopCast(syncPositionToPhone = true) },
+                onTogglePlayPause = castSessionManager::togglePlayPause,
+                onSeekTo = castSessionManager::seekTo,
+                onSeekBy = castSessionManager::seekBy,
+                onVolumeChange = castSessionManager::setVolume,
+                onSpeedChange = castSessionManager::setSpeed,
+                onSelectTrack = castSessionManager::selectTrack,
+                onSubtitleDelayChange = castSessionManager::setSubtitleDelay,
+                onScaleModeChange = castSessionManager::setScaleMode,
+                onAddExternalSubtitle = castSessionManager::addExternalSubtitle
+            )
+        }
+
+        if (showCastDialog) {
+            CastDeviceDialog(
+                castState = castState,
+                onRefresh = castSessionManager::refreshDevices,
+                onSelectDevice = { device ->
+                    castSessionManager.startCast(device)
+                },
+                onConnectManual = { host ->
+                    castSessionManager.connectManualHost(host)
+                },
+                onDismiss = { showCastDialog = false }
+            )
         }
     }
 }

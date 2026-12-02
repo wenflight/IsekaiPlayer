@@ -23,7 +23,7 @@ if [ ! -f "$VERSIONS_FILE" ]; then
 fi
 
 NDK_VERSION=$(grep "android-ndk =" "$VERSIONS_FILE" | sed 's/.*"\(.*\)".*/\1/')
-API_LEVEL=$(grep "android-minSdk =" "$VERSIONS_FILE" | sed 's/.*"\(.*\)".*/\1/')
+API_LEVEL="${API_LEVEL_OVERRIDE:-$(grep "android-minSdk =" "$VERSIONS_FILE" | sed 's/.*"\(.*\)".*/\1/')}"
 export NDK_VERSION
 export API_LEVEL
 
