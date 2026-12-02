@@ -65,6 +65,8 @@ enum class PlayerOrientation(val value: String) {
 data class PlayerUiOptions(
     @SerialName("seek_bar_style")
     val seekBarStyle: SeekBarStyle = SeekBarStyle.Wavy,
+    @SerialName("show_remaining_time")
+    val showRemainingTime: Boolean = false,
     @SerialName("auto_hide_duration_seconds")
     val autoHideDurationSeconds: Int = 4,
     @SerialName("seek_duration_seconds")

@@ -288,6 +288,8 @@
     <string name="player_control_unlock">解鎖控制</string>
     <string name="player_control_enter_pip">進入子母畫面</string>
     <string name="player_control_osd">狀態顯示</string>
+    <string name="player_ends_at">結束於 %s</string>
+    <string name="player_control_toggle_remaining_time">切換總時長與剩餘時長</string>
     <string name="player_osd_none">關閉</string>
     <string name="player_osd_stats_header_title">資訊</string>
     <string name="player_osd_stats_general">常規統計 (P1)</string>

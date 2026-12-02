@@ -88,6 +88,8 @@ data class PlayerOptions(
     val seekDurationSeconds: Int = 10,
     @SerialName("seek_bar_style")
     val seekBarStyle: SeekBarStyle = SeekBarStyle.Straight,
+    @SerialName("show_remaining_time")
+    val showRemainingTime: Boolean = false,
     @SerialName("resume_playback")
     val resumePlayback: Boolean = true,
     @SerialName("loop_mode")

@@ -288,6 +288,8 @@
     <string name="player_control_unlock">Déverrouiller les commandes</string>
     <string name="player_control_enter_pip">Mode PiP (Image dans l\'image)</string>
     <string name="player_control_osd">Affichage OSD</string>
+    <string name="player_ends_at">Fin à %s</string>
+    <string name="player_control_toggle_remaining_time">Basculer entre la durée et le temps restant</string>
     <string name="player_osd_none">Désactivé</string>
     <string name="player_osd_stats_header_title">Informations</string>
     <string name="player_osd_stats_general">Statistiques générales (P1)</string>

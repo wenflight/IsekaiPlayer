@@ -288,6 +288,8 @@
     <string name="player_control_unlock">Desbloquear controles</string>
     <string name="player_control_enter_pip">Modo PiP (Imagen en imagen)</string>
     <string name="player_control_osd">Información OSD</string>
+    <string name="player_ends_at">Termina a las %s</string>
+    <string name="player_control_toggle_remaining_time">Cambiar entre duración y tiempo restante</string>
     <string name="player_osd_none">Desactivado</string>
     <string name="player_osd_stats_header_title">Información</string>
     <string name="player_osd_stats_general">Estadísticas generales (P1)</string>

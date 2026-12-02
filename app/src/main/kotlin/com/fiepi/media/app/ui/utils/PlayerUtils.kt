@@ -46,6 +46,25 @@ fun formatTime(millis: Long, referenceMillis: Long = millis): String {
     }
 }
 
+fun formatRemainingTime(positionMillis: Long, durationMillis: Long): String {
+    val remainingMillis = (durationMillis - positionMillis).coerceAtLeast(0L)
+    return "-${formatTime(millis = remainingMillis, referenceMillis = durationMillis)}"
+}
+
+fun formatEndTime(
+    nowMillis: Long,
+    positionMillis: Long,
+    durationMillis: Long,
+    playbackSpeed: Float = 1.0f,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): String {
+    val remainingMillis = (durationMillis - positionMillis).coerceAtLeast(0L)
+    val safeSpeed = if (playbackSpeed.isFinite() && playbackSpeed > 0f) playbackSpeed else 1.0f
+    val realRemainingMillis = (remainingMillis.toDouble() / safeSpeed.toDouble()).toLong()
+    val endDateTime = Instant.ofEpochMilli(nowMillis + realRemainingMillis).atZone(zoneId)
+    return DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()).format(endDateTime)
+}
+
 
 val MediaTrack.displayedName: String
     get() = if (id != -1 && (this is MediaTrack.Subtitle || title.isBlank())) {

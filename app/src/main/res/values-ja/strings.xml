@@ -288,6 +288,8 @@
     <string name="player_control_unlock">ロック解除</string>
     <string name="player_control_enter_pip">ピクチャーインピクチャー</string>
     <string name="player_control_osd">ステータス表示</string>
+    <string name="player_ends_at">%s に終了</string>
+    <string name="player_control_toggle_remaining_time">残り時間表示を切り替え</string>
     <string name="player_osd_none">オフ</string>
     <string name="player_osd_stats_header_title">情報</string>
     <string name="player_osd_stats_general">一般統計 (P1)</string>
