@@ -96,4 +96,7 @@ interface MediaPlayer {
 
     // Complete release
     fun release()
+
+    // Current media & source context for casting
+    fun getCurrentCastContext(): Pair<MediaFile.Video, MediaSource>? = null
 }

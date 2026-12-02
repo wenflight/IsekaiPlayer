@@ -18,6 +18,7 @@
 
 package com.fiepi.media.app.di
 
+import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.service.FileOperationManager
 import com.fiepi.media.app.service.MediaSessionManager
 import com.fiepi.media.app.service.NotificationController
@@ -52,6 +53,7 @@ private val appModule = module {
     singleOf(::NotificationController)
     singleOf(::FileOperationManager)
     singleOf(::MediaSessionManager)
+    singleOf(::CastSessionManager)
 
     viewModelOf(::AppearancePrefsViewModel)
     viewModel { AboutViewModel(androidContext(), get()) }

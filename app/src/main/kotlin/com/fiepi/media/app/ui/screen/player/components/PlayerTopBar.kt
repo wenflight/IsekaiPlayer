@@ -40,6 +40,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -51,9 +55,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.fiepi.media.app.R
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerDrawerType
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerIntent
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerState
@@ -74,7 +80,9 @@ fun PlayerTopBar(
     state: PlayerState,
     onIntent: (PlayerIntent) -> Unit,
     onBack: () -> Unit,
-    onOpenDrawer: (PlayerDrawerType) -> Unit
+    onOpenDrawer: (PlayerDrawerType) -> Unit,
+    isCasting: Boolean = false,
+    onOpenCastDialog: () -> Unit = {}
 ) {
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
         WindowInsetsSides.Horizontal + WindowInsetsSides.Top
@@ -149,6 +157,12 @@ fun PlayerTopBar(
                     )
                 },
                 actions = {
+                    PlayerIconButton(onClick = onOpenCastDialog) {
+                        Icon(
+                            imageVector = if (isCasting) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+                            contentDescription = stringResource(R.string.cast_title)
+                        )
+                    }
                     PlayerActionButton(
                         action = PlayerAction.DecoderSettings,
                         state = state,

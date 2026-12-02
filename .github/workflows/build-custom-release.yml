@@ -161,7 +161,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: external/prebuilt/
-          key: prebuilt-so-${{ runner.os }}-${{ inputs.abi || 'arm64' }}-${{ hashFiles('scripts/versions.sh', 'gradle/config.versions.toml') }}
+          key: prebuilt-so-api26-${{ runner.os }}-${{ inputs.abi || 'arm64' }}-tv-${{ hashFiles('scripts/versions.sh', 'gradle/config.versions.toml') }}
 
       - name: Install Host Build Tools
         if: steps.cache-prebuilt.outputs.cache-hit != 'true'
@@ -186,7 +186,17 @@ jobs:
         run: |
           chmod +x scripts/*.sh scripts/components/*.sh
           ./scripts/sync-sources.sh --fast
-          ./scripts/build-native.sh "${{ inputs.abi || 'arm64' }}" all
+          export API_LEVEL_OVERRIDE=26
+          TARGET_ABI="${{ inputs.abi || 'arm64' }}"
+          if [ "$TARGET_ABI" = "arm64" ]; then
+            ./scripts/build-native.sh arm64 all
+            ./scripts/build-native.sh armv7l all
+          elif [ "$TARGET_ABI" = "64" ]; then
+            ./scripts/build-native.sh 64 all
+            ./scripts/build-native.sh armv7l all
+          else
+            ./scripts/build-native.sh "$TARGET_ABI" all
+          fi
 
       - name: Configure Release Signing (Optional via GitHub Secrets)
         env:
@@ -218,14 +228,16 @@ jobs:
         run: ./gradlew test
 
       - name: Build Release APK
-        run: ./gradlew assembleRelease
+        run: ./gradlew :app:assembleRelease :tv-receiver:assembleRelease
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         if: success()
         with:
           name: IsekaiPlayer-release-${{ inputs.abi || 'arm64' }}
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            tv-receiver/build/outputs/apk/release/*.apk
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -236,8 +248,8 @@ jobs:
           TAG="${{ needs.prepare.outputs.release_tag }}"
           UPSTREAM_VER="${{ needs.prepare.outputs.upstream_tag }}"
           ABI="${{ inputs.abi || 'arm64' }}"
-          NOTES=$(printf 'Auto-synced with upstream release %s and built with custom features:\n- Seek gesture sensitivity setting\n- Audio interruption behavior: pause / do not pause / resume after interruption' "$UPSTREAM_VER")
-          gh release create "$TAG" app/build/outputs/apk/release/*.apk \
+          NOTES=$(printf 'Auto-synced with upstream release %s and built with custom features:\n- Dual-protocol TV casting (IsekaiCast TV + DLNA) with full ASS/PGS/external/SMB subtitle support\n- Seek gesture sensitivity setting\n- Audio interruption behavior: pause / do not pause / resume after interruption\n- Natural sort order for media filenames\n- Tap duration to toggle remaining time & show video end clock time' "$UPSTREAM_VER")
+          gh release create "$TAG" app/build/outputs/apk/release/*.apk tv-receiver/build/outputs/apk/release/*.apk \
             --repo "${{ github.repository }}" \
             --target "${{ needs.prepare.outputs.sha }}" \
             --title "IsekaiPlayer ${UPSTREAM_VER} Custom (${ABI})" \

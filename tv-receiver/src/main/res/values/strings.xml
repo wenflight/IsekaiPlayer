@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IsekaiCast TV</string>
+    <string name="standby_title">IsekaiCast TV 已就绪</string>
+    <string name="standby_subtitle">请在手机端 IsekaiPlayer 点击右上角投屏按钮选择本设备</string>
+    <string name="standby_ip_unavailable">未检测到局域网 IP，请检查电视 Wi-Fi 或网线连接</string>
+    <string name="standby_tips">支持 MKV 内封 ASS/PGS 特效字幕、外挂字幕及 SMB 字幕原画直投</string>
+</resources>

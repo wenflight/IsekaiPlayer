@@ -30,6 +30,7 @@ import com.fiepi.media.data.repository.decoder.CodecRepositoryImpl
 import com.fiepi.media.data.repository.history.HistoryRepositoryImpl
 import com.fiepi.media.data.repository.media.MediaRepositoryImpl
 import com.fiepi.media.data.repository.media.local.LocalMediaRepositoryImpl
+import com.fiepi.media.data.repository.media.proxy.CastMediaServerImpl
 import com.fiepi.media.data.repository.media.proxy.MediaStreamServerImpl
 import com.fiepi.media.data.repository.playlist.PlaylistRepositoryImpl
 import com.fiepi.media.data.repository.preferences.AdvancedPrefsRepositoryImpl
@@ -56,6 +57,7 @@ import com.fiepi.media.domain.model.preferences.MediaPreferences
 import com.fiepi.media.domain.model.preferences.PlayerOptions
 import com.fiepi.media.domain.model.preferences.SubtitleOptions
 import com.fiepi.media.domain.model.preferences.ThemeOptions
+import com.fiepi.media.domain.player.CastMediaProxy
 import com.fiepi.media.domain.player.MediaStreamServer
 import com.fiepi.media.domain.repository.assets.LanguageRepository
 import com.fiepi.media.domain.repository.backup.BackupRepository
@@ -238,6 +240,7 @@ private val networkModule = module {
         }
     }
     singleOf(::MediaStreamServerImpl) { bind<MediaStreamServer>() }
+    single<CastMediaProxy> { CastMediaServerImpl(androidContext()) }
 }
 
 /**

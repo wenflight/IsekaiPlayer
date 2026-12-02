@@ -55,7 +55,9 @@ fun PlayerControls(
     state: PlayerState,
     onIntent: (PlayerIntent) -> Unit,
     onBack: () -> Unit,
-    onOpenDrawer: (PlayerDrawerType) -> Unit
+    onOpenDrawer: (PlayerDrawerType) -> Unit,
+    isCasting: Boolean = false,
+    onOpenCastDialog: () -> Unit = {}
 ) {
 
     val nonSystemBarsInsets = WindowInsets.displayCutout
@@ -88,7 +90,9 @@ fun PlayerControls(
                     state = state,
                     onIntent = onIntent,
                     onBack = onBack,
-                    onOpenDrawer = onOpenDrawer
+                    onOpenDrawer = onOpenDrawer,
+                    isCasting = isCasting,
+                    onOpenCastDialog = onOpenCastDialog
                 )
 
                 PlayerBottomBar(

@@ -36,10 +36,12 @@ rootProject.name = "IsekaiPlayer"
 
 include(
     ":app",
+    ":cast-protocol",
     ":domain",
     ":data",
     ":libmpv",
     ":libffmpeg",
-    ":player"
+    ":player",
+    ":tv-receiver"
 )
  

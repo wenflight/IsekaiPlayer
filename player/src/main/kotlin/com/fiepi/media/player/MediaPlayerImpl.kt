@@ -999,6 +999,12 @@ class MediaPlayerImpl(
         }
     }
 
+    override fun getCurrentCastContext(): Pair<MediaFile.Video, MediaSource>? {
+        val video = currentPlayingVideo ?: _state.value.playlist.getOrNull(_state.value.currentIndex) ?: return null
+        val source = currentSource ?: return null
+        return video to source
+    }
+
     private fun handlePlaybackEnd() {
         val state = _state.value
         val video = currentPlayingVideo ?: state.playlist.getOrNull(state.currentIndex)
