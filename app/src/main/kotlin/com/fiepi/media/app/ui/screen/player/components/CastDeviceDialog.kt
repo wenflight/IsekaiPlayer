@@ -51,6 +51,7 @@ fun CastDeviceDialog(
     onRefresh: () -> Unit,
     onSelectDevice: (CastDevice) -> Unit,
     onConnectManual: (String) -> Unit,
+    onDisconnect: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var manualHost by remember(castState.lastManualHost) {
@@ -107,9 +108,12 @@ fun CastDeviceDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(castState.devices, key = { it.id }) { device ->
+                            val isSelectedOrActive =
+                                castState.activeDevice?.id == device.id ||
+                                    castState.selectedDevice?.id == device.id
                             CastDeviceRow(
                                 device = device,
-                                isActive = castState.activeDevice?.id == device.id,
+                                isActive = isSelectedOrActive,
                                 onClick = { onSelectDevice(device) }
                             )
                         }
@@ -173,7 +177,17 @@ fun CastDeviceDialog(
             TextButton(onClick = onDismiss) {
                 Text(text = stringResource(android.R.string.cancel))
             }
-        }
+        },
+        dismissButton = if (castState.targetDevice != null && onDisconnect != null) {
+            {
+                TextButton(onClick = onDisconnect) {
+                    Text(
+                        text = stringResource(R.string.cast_disconnect_play_local),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        } else null
     )
 }
 

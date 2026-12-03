@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA · 系統投放（適合無字幕影片）</string>
     <string name="cast_switch_device">切換裝置</string>
     <string name="cast_stop">結束投放</string>
+    <string name="cast_preselected_to">已選投放裝置：%s</string>
+    <string name="cast_preselected_hint">點選影片將直接投放播放</string>
+    <string name="cast_disconnect_play_local">改為手機播放</string>
+    <string name="cast_retry">重試</string>
+    <string name="cast_connecting_to">正在投放至 %s…</string>
     <string name="cast_state_playing">正在電視上播放</string>
     <string name="cast_state_paused">已暫停</string>
     <string name="cast_state_buffering">緩衝中…</string>

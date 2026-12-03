@@ -40,6 +40,8 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.twotone.DeleteSweep
 import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.AlertDialog
@@ -99,7 +101,8 @@ fun BrowserSearchBar(
     modifier: Modifier = Modifier,
     historyItems: LazyPagingItems<PlaybackHistory>? = null,
     playlistItems: LazyPagingItems<PlaylistItem>? = null,
-    hasPermanentDrawer: Boolean = false
+    hasPermanentDrawer: Boolean = false,
+    isCastConnected: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val collapsedTextFieldState = rememberTextFieldState()
@@ -150,6 +153,21 @@ fun BrowserSearchBar(
                 val activeTask = state.activeFileTask
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = actions.onOpenCastDialog) {
+                        Icon(
+                            imageVector = if (isCastConnected) {
+                                Icons.Rounded.CastConnected
+                            } else {
+                                Icons.Rounded.Cast
+                            },
+                            contentDescription = stringResource(R.string.cast_select_device),
+                            tint = if (isCastConnected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                     if (activeTask != null) {
                         IconButton(onClick = actions.onOpenTaskQueue) {
                             Box(

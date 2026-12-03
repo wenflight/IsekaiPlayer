@@ -25,12 +25,27 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,11 +66,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.fiepi.media.app.R
 import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.ui.components.AppBackHandler
+import com.fiepi.media.app.ui.components.BackIconButton
 import com.fiepi.media.app.ui.screen.player.components.CastDeviceDialog
 import com.fiepi.media.app.ui.screen.player.components.CastRemoteOverlay
 import com.fiepi.media.app.ui.screen.player.components.LocalBackdrop
@@ -113,11 +133,22 @@ fun PlayerScreen(
         state.ui.isControlsVisible || state.ui.controlMode != PlayerControlMode.Normal
     var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
 
-    // Block system back gesture when locked; Close drawer when opened
-    AppBackHandler(enabled = state.ui.isLocked || drawerState.isOpen) {
-        if (drawerState.isOpen) {
-            scope.launch {
-                drawerState.close()
+    // Block system back gesture when locked; Close drawer when opened; Cancel direct cast overlay
+    AppBackHandler(
+        enabled = state.ui.isLocked ||
+            drawerState.isOpen ||
+            (castState.activeDevice == null && castState.pendingDirectCast)
+    ) {
+        when {
+            drawerState.isOpen -> {
+                scope.launch {
+                    drawerState.close()
+                }
+            }
+
+            castState.activeDevice == null && castState.pendingDirectCast -> {
+                castSessionManager.ensureLocalPlaybackReady()
+                onBack()
             }
         }
     }
@@ -258,6 +289,74 @@ fun PlayerScreen(
             )
         }
 
+        if (castState.activeDevice == null && castState.pendingDirectCast) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.94f))
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(24.dp)
+            ) {
+                BackIconButton(
+                    onClick = {
+                        castSessionManager.ensureLocalPlaybackReady()
+                        onBack()
+                    },
+                    modifier = Modifier.align(Alignment.TopStart)
+                )
+
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CastConnected,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(56.dp)
+                    )
+                    if (castState.isConnecting) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = stringResource(
+                                R.string.cast_connecting_to,
+                                castState.targetDevice?.name.orEmpty()
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        Text(
+                            text = castState.errorMessage
+                                ?: stringResource(R.string.cast_error_connect_failed),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = { castSessionManager.retryDirectCast() }) {
+                                Text(text = stringResource(R.string.cast_retry))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    castSessionManager.refreshDevices()
+                                    showCastDialog = true
+                                }
+                            ) {
+                                Text(text = stringResource(R.string.cast_switch_device))
+                            }
+                        }
+                    }
+
+                    TextButton(onClick = { castSessionManager.fallbackToLocalPlayback() }) {
+                        Text(text = stringResource(R.string.cast_disconnect_play_local))
+                    }
+                }
+            }
+        }
+
         if (showCastDialog) {
             CastDeviceDialog(
                 castState = castState,
@@ -268,6 +367,16 @@ fun PlayerScreen(
                 onConnectManual = { host ->
                     castSessionManager.connectManualHost(host)
                 },
+                onDisconnect = if (castState.targetDevice != null) {
+                    {
+                        if (castState.activeDevice != null) {
+                            castSessionManager.stopCast(syncPositionToPhone = true)
+                        } else {
+                            castSessionManager.fallbackToLocalPlayback()
+                        }
+                        showCastDialog = false
+                    }
+                } else null,
                 onDismiss = { showCastDialog = false }
             )
         }

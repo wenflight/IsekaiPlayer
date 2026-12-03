@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA • 字幕なし動画向け</string>
     <string name="cast_switch_device">デバイス切替</string>
     <string name="cast_stop">キャスト終了</string>
+    <string name="cast_preselected_to">キャスト先: %s</string>
+    <string name="cast_preselected_hint">動画をタップすると直接キャスト再生します</string>
+    <string name="cast_disconnect_play_local">スマホで再生</string>
+    <string name="cast_retry">再試行</string>
+    <string name="cast_connecting_to">%s にキャスト中…</string>
     <string name="cast_state_playing">テレビで再生中</string>
     <string name="cast_state_paused">一時停止</string>
     <string name="cast_state_buffering">バッファリング中…</string>

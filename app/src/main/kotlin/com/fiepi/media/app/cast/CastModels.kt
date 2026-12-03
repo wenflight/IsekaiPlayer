@@ -22,9 +22,14 @@ data class CastDevice(
 data class CastUiState(
     val isScanning: Boolean = false,
     val devices: List<CastDevice> = emptyList(),
+    val selectedDevice: CastDevice? = null,
     val activeDevice: CastDevice? = null,
     val playbackState: CastPlaybackState = CastPlaybackState(),
     val isConnecting: Boolean = false,
+    val pendingDirectCast: Boolean = false,
     val errorMessage: String? = null,
     val lastManualHost: String = ""
-)
+) {
+    val targetDevice: CastDevice?
+        get() = activeDevice ?: selectedDevice
+}

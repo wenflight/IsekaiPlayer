@@ -47,7 +47,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +68,7 @@ import com.fiepi.media.app.activity.PlayerActivity
 import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.ui.saver.appNavKeyListSaver
 import com.fiepi.media.app.ui.screen.browser.BrowserScreen
+import com.fiepi.media.app.ui.screen.player.components.CastDeviceDialog
 import com.fiepi.media.app.ui.screen.settings.SettingsScreen
 import com.fiepi.media.app.ui.screen.source.SourceEditorScreen
 import com.fiepi.media.app.ui.screen.source.SourceManagerScreen
@@ -82,6 +86,7 @@ fun AppNavDisplay(
 ) {
     val context = LocalContext.current
     val castState by castSessionManager.uiState.collectAsState()
+    var showPreselectCastDialog by remember { mutableStateOf(false) }
 
     LifecycleStartEffect(Unit) {
         appUseCases.connectRemoteSourceUseCase()
@@ -240,6 +245,94 @@ fun AppNavDisplay(
                     }
                 }
             }
+        } else {
+            val selectedDevice = castState.selectedDevice
+            if (selectedDevice != null) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .fillMaxWidth()
+                        .clickable {
+                            castSessionManager.refreshDevices()
+                            showPreselectCastDialog = true
+                        },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CastConnected,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.cast_preselected_to, selectedDevice.name),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.cast_preselected_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        IconButton(onClick = { castSessionManager.clearSelectedDevice() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cast_disconnect_play_local),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showPreselectCastDialog) {
+            CastDeviceDialog(
+                castState = castState,
+                onRefresh = castSessionManager::refreshDevices,
+                onSelectDevice = { device ->
+                    castSessionManager.selectTargetDevice(device)
+                    showPreselectCastDialog = false
+                },
+                onConnectManual = { host ->
+                    castSessionManager.connectManualTarget(host) {
+                        showPreselectCastDialog = false
+                    }
+                },
+                onDisconnect = if (castState.selectedDevice != null) {
+                    {
+                        castSessionManager.clearSelectedDevice()
+                        showPreselectCastDialog = false
+                    }
+                } else null,
+                onDismiss = { showPreselectCastDialog = false }
+            )
         }
     }
 }

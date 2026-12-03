@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA • Для видео без субтитров</string>
     <string name="cast_switch_device">Сменить устройство</string>
     <string name="cast_stop">Отключить</string>
+    <string name="cast_preselected_to">Приёмник: %s</string>
+    <string name="cast_preselected_hint">Нажмите на видео для прямой трансляции</string>
+    <string name="cast_disconnect_play_local">Воспроизвести на телефоне</string>
+    <string name="cast_retry">Повторить</string>
+    <string name="cast_connecting_to">Трансляция на %s…</string>
     <string name="cast_state_playing">Воспроизведение на ТВ</string>
     <string name="cast_state_paused">Пауза</string>
     <string name="cast_state_buffering">Буферизация…</string>

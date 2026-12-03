@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA • 자막 없는 영상용</string>
     <string name="cast_switch_device">기기 전환</string>
     <string name="cast_stop">전송 중지</string>
+    <string name="cast_preselected_to">선택된 수신기: %s</string>
+    <string name="cast_preselected_hint">동영상을 누르면 바로 캐스트됩니다</string>
+    <string name="cast_disconnect_play_local">휴대폰에서 재생</string>
+    <string name="cast_retry">다시 시도</string>
+    <string name="cast_connecting_to">%s에 연결 중…</string>
     <string name="cast_state_playing">TV에서 재생 중</string>
     <string name="cast_state_paused">일시 정지됨</string>
     <string name="cast_state_buffering">버퍼링 중…</string>
