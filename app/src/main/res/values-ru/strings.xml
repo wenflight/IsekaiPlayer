@@ -325,6 +325,8 @@
     <string name="cast_error_connect_failed">Не удалось подключиться к приёмнику</string>
     <string name="cast_return_to_remote">Нажмите, чтобы вернуться к управлению</string>
     <string name="cast_decoder_mode">Декодер</string>
+    <string name="cast_decoder_exo">ExoPlayer HW (Рек. ТВ)</string>
+    <string name="cast_decoder_embed">mpv Встр. HW (Без GL)</string>
     <string name="cast_decoder_auto">HW прямой (Рек.)</string>
     <string name="cast_decoder_copy">HW копия</string>
     <string name="cast_decoder_sw">Программный</string>

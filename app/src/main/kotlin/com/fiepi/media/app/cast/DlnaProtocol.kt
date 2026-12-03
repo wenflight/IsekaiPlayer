@@ -52,11 +52,19 @@ object DlnaProtocol {
 
     fun parseDeviceDescription(xml: String, locationUrl: String): DlnaParsedDevice? {
         return runCatching {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = false
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            val cleaned = xml.trimStart('\uFEFF').trim()
+            if (cleaned.isEmpty()) return@runCatching null
+            if (cleaned.contains("<!DOCTYPE", ignoreCase = true) ||
+                cleaned.contains("<!ENTITY", ignoreCase = true)
+            ) {
+                return@runCatching null
             }
-            val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+                runCatching { isExpandEntityReferences = false }
+            }
+            val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(cleaned)))
             val root = doc.documentElement ?: return@runCatching null
 
             val urlBaseText = firstElementText(root, "URLBase")?.takeIf { it.isNotBlank() }
@@ -72,9 +80,10 @@ object DlnaProtocol {
             var rcUrl: String? = null
             var rcType = DEFAULT_RENDERING
 
-            val services = root.getElementsByTagName("service")
-            for (i in 0 until services.length) {
-                val node = services.item(i) as? Element ?: continue
+            val allNodes = root.getElementsByTagName("*")
+            for (i in 0 until allNodes.length) {
+                val node = allNodes.item(i) as? Element ?: continue
+                if (!elementLocalName(node).equals("service", ignoreCase = true)) continue
                 val serviceType = firstElementText(node, "serviceType") ?: continue
                 val controlUrl = firstElementText(node, "controlURL") ?: continue
                 val resolvedUrl = resolveUrl(baseUri, controlUrl)
@@ -104,6 +113,10 @@ object DlnaProtocol {
         }.getOrNull()
     }
 
+    private fun elementLocalName(element: Element): String {
+        return element.localName ?: element.nodeName.substringAfter(':')
+    }
+
     private fun resolveUrl(baseUri: URI, controlUrl: String): String {
         val trimmed = controlUrl.trim()
         if (trimmed.startsWith("http://", ignoreCase = true) ||
@@ -115,9 +128,14 @@ object DlnaProtocol {
     }
 
     private fun firstElementText(parent: Element, tagName: String): String? {
-        val list = parent.getElementsByTagName(tagName)
-        if (list.length == 0) return null
-        return list.item(0)?.textContent?.trim()
+        val list = parent.getElementsByTagName("*")
+        for (i in 0 until list.length) {
+            val node = list.item(i) as? Element ?: continue
+            if (elementLocalName(node).equals(tagName, ignoreCase = true)) {
+                return node.textContent?.trim()
+            }
+        }
+        return null
     }
 
     fun buildDidlLiteMetadata(

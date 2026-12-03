@@ -2,6 +2,8 @@ package com.fiepi.media.tvreceiver
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,6 +20,11 @@ import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
 import com.fiepi.media.cast.protocol.CastCommandRequest
 import com.fiepi.media.cast.protocol.CastPlaybackState
 import kotlinx.coroutines.CoroutineScope
@@ -30,9 +37,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(UnstableApi::class)
 class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
 
+    private lateinit var videoFrame: AspectRatioFrameLayout
     private lateinit var surfaceView: SurfaceView
+    private lateinit var subtitleView: SubtitleView
     private lateinit var standbyContainer: LinearLayout
     private lateinit var standbyDeviceInfo: TextView
     private lateinit var btnStandbyDecoder: Button
@@ -76,6 +86,7 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
         setContentView(R.layout.activity_tv_receiver)
 
         bindViews()
+        configureSubtitleView()
         surfaceView.holder.addCallback(this)
 
         player = TvMpvPlayer(
@@ -83,12 +94,34 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
             onPlaybackStoppedOrEnded = {
                 runOnUiThread {
                     activeDialog?.dismiss()
+                    subtitleView.setCues(emptyList())
+                    videoFrame.setAspectRatio(0f)
                     controlsOverlay.visibility = View.GONE
                     standbyContainer.visibility = View.VISIBLE
                     btnStandbyDecoder.requestFocus()
                 }
+            },
+            onCuesChanged = { cues ->
+                runOnUiThread { subtitleView.setCues(cues) }
+            },
+            onVideoSizeChanged = { width, height, pixelRatio ->
+                runOnUiThread {
+                    videoFrame.setAspectRatio(
+                        if (width > 0 && height > 0) (width * pixelRatio) / height.toFloat() else 0f
+                    )
+                }
+            },
+            onScaleModeChanged = { mode ->
+                runOnUiThread {
+                    videoFrame.resizeMode = if (mode == "fill") {
+                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    } else {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                }
             }
         )
+        player.attachSurfaceView(surfaceView)
 
         val deviceName = "IsekaiCast (${Build.MODEL})"
         val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: Build.MODEL
@@ -127,7 +160,9 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun bindViews() {
+        videoFrame = findViewById(R.id.tv_video_frame)
         surfaceView = findViewById(R.id.tv_surface_view)
+        subtitleView = findViewById(R.id.tv_subtitle_view)
         standbyContainer = findViewById(R.id.standby_container)
         standbyDeviceInfo = findViewById(R.id.tv_standby_device_info)
         btnStandbyDecoder = findViewById(R.id.btn_standby_decoder)
@@ -148,6 +183,23 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
         btnSpeed = findViewById(R.id.btn_speed)
         btnDecoder = findViewById(R.id.btn_decoder)
         btnStop = findViewById(R.id.btn_stop)
+    }
+
+    private fun configureSubtitleView() {
+        subtitleView.setStyle(
+            CaptionStyleCompat(
+                Color.WHITE,
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK,
+                Typeface.DEFAULT_BOLD
+            )
+        )
+        subtitleView.setApplyEmbeddedStyles(true)
+        subtitleView.setApplyEmbeddedFontSizes(true)
+        subtitleView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.15f)
+        subtitleView.setBottomPaddingFraction(0.06f)
     }
 
     private fun setupListeners() {
@@ -415,6 +467,8 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
 
     private fun showDecoderDialog() {
         val modes = listOf(
+            TvMpvPlayer.MODE_EXO to getString(R.string.decoder_exo),
+            TvMpvPlayer.MODE_EMBED to getString(R.string.decoder_embed),
             TvMpvPlayer.MODE_AUTO to getString(R.string.decoder_auto),
             TvMpvPlayer.MODE_COPY to getString(R.string.decoder_copy),
             TvMpvPlayer.MODE_SW to getString(R.string.decoder_sw),
@@ -457,6 +511,8 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
 
     private fun decoderDisplayLabel(mode: String): String {
         return when (mode) {
+            TvMpvPlayer.MODE_EXO -> getString(R.string.decoder_exo)
+            TvMpvPlayer.MODE_EMBED -> getString(R.string.decoder_embed)
             TvMpvPlayer.MODE_COPY -> getString(R.string.decoder_copy)
             TvMpvPlayer.MODE_SW -> getString(R.string.decoder_sw)
             TvMpvPlayer.MODE_VULKAN -> getString(R.string.decoder_vulkan)

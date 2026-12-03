@@ -325,6 +325,8 @@
     <string name="cast_error_connect_failed">連線投放裝置失敗</string>
     <string name="cast_return_to_remote">點擊返回投放遙控介面</string>
     <string name="cast_decoder_mode">解碼模式</string>
+    <string name="cast_decoder_exo">ExoPlayer 硬解（電視推薦）</string>
+    <string name="cast_decoder_embed">mpv 嵌入式硬解（無 OpenGL）</string>
     <string name="cast_decoder_auto">硬解直通（推薦）</string>
     <string name="cast_decoder_copy">硬解拷貝（相容）</string>
     <string name="cast_decoder_sw">軟體解碼（保底）</string>

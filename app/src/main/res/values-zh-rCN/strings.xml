@@ -325,6 +325,8 @@
     <string name="cast_error_connect_failed">连接投屏设备失败</string>
     <string name="cast_return_to_remote">点击回到投屏控制界面</string>
     <string name="cast_decoder_mode">解码模式</string>
+    <string name="cast_decoder_exo">ExoPlayer 硬解（电视推荐）</string>
+    <string name="cast_decoder_embed">mpv 嵌入式硬解（无 OpenGL）</string>
     <string name="cast_decoder_auto">硬解直通（推荐）</string>
     <string name="cast_decoder_copy">硬解拷贝（兼容）</string>
     <string name="cast_decoder_sw">软件解码（保底）</string>

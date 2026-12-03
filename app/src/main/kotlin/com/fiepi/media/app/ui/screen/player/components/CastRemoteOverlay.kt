@@ -597,6 +597,8 @@ fun CastRemoteOverlay(
 
     if (showDecoderDialog) {
         val modes = listOf(
+            "exo" to stringResource(R.string.cast_decoder_exo),
+            "embed" to stringResource(R.string.cast_decoder_embed),
             "auto" to stringResource(R.string.cast_decoder_auto),
             "copy" to stringResource(R.string.cast_decoder_copy),
             "sw" to stringResource(R.string.cast_decoder_sw),
@@ -642,6 +644,8 @@ fun CastRemoteOverlay(
 @Composable
 private fun decoderModeLabel(mode: String): String {
     return when (mode) {
+        "exo" -> stringResource(R.string.cast_decoder_exo)
+        "embed" -> stringResource(R.string.cast_decoder_embed)
         "copy" -> stringResource(R.string.cast_decoder_copy)
         "sw" -> stringResource(R.string.cast_decoder_sw)
         "vulkan" -> stringResource(R.string.cast_decoder_vulkan)
