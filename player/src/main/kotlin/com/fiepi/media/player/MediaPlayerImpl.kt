@@ -98,6 +98,15 @@ class MediaPlayerImpl(
     // Read-only playback state flow exposed to ViewModel
     override val state: StateFlow<MediaPlaybackState> = _state.asStateFlow()
 
+    private val _castContextReadyVersion = MutableStateFlow(0L)
+    override val castContextReadyVersion: StateFlow<Long> = _castContextReadyVersion.asStateFlow()
+
+    @Volatile
+    private var suppressLocalAutoPlay = false
+
+    @Volatile
+    private var overrideResumePositionMs: Long? = null
+
     private val engineManager: PlayerEngineManager = PlayerEngineManager(
         playerScope = playerScope,
         engineFactory = engineFactory,
@@ -672,6 +681,11 @@ class MediaPlayerImpl(
                 initialPos = resumePos
                 duration = resolvedDuration
             }
+            val forcedPos = overrideResumePositionMs
+            overrideResumePositionMs = null
+            if (forcedPos != null) {
+                initialPos = forcedPos
+            }
 
             // Update UI state with basic info of new video
             _state.update { currentState ->
@@ -686,7 +700,7 @@ class MediaPlayerImpl(
                     sourceId = effectiveSourceId,
                     isLoaded = false,
                     isEnded = false,
-                    isPlaying = true,
+                    isPlaying = !suppressLocalAutoPlay,
                     scrubbingPosition = null,
                     subtitleText = null,
                     // If progress resume is needed, pre-enable isSeeking state.
@@ -707,6 +721,7 @@ class MediaPlayerImpl(
                 )
             }
             updateShuffleQueueIfNeeded()
+            _castContextReadyVersion.update { it + 1L }
 
             // Initialize track tracking variables for this playback session
             trackManager.resetForNewVideo(expectedSubtitlesCount = video.externalSubtitles.size)
@@ -714,11 +729,15 @@ class MediaPlayerImpl(
             // Apply custom User-Agent if specified by media file metadata
             engineManager.setUserAgent(video.userAgent)
 
-            // Wait for engine to be ready and load
-            isReady.first { it }
-            engine.load(playUrl, initialPos, source.trustsInsecureWebDavCertificate())
+            if (suppressLocalAutoPlay) {
+                engine.pause()
+            } else {
+                // Wait for engine to be ready and load
+                isReady.first { it }
+                engine.load(playUrl, initialPos, source.trustsInsecureWebDavCertificate())
 
-            play()
+                play()
+            }
         }
 
     }
@@ -996,6 +1015,24 @@ class MediaPlayerImpl(
                 surfaceManager.clearSurfaceAndDetach()
                 engineToRelease?.release()
             }
+        }
+    }
+
+    override fun setSuppressLocalAutoPlay(suppress: Boolean) {
+        suppressLocalAutoPlay = suppress
+    }
+
+    override fun resumeLocalPlayback(positionMs: Long) {
+        suppressLocalAutoPlay = false
+        val currentState = _state.value
+        if (currentState.isLoaded) {
+            if (positionMs > 0L) {
+                seekTo(positionMs)
+            }
+            play()
+        } else if (currentState.currentIndex >= 0) {
+            overrideResumePositionMs = positionMs.takeIf { it > 0L }
+            playAtIndex(currentState.currentIndex)
         }
     }
 

@@ -26,8 +26,11 @@ import com.fiepi.media.domain.player.model.MediaPlaybackState
 import com.fiepi.media.domain.player.model.PlayerClientType
 import com.fiepi.media.domain.player.model.TrackType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
+
+private val defaultCastContextReadyVersion = MutableStateFlow(0L)
 
 /**
  * Business-level player interface, the sole object for ViewModel interaction
@@ -98,5 +101,10 @@ interface MediaPlayer {
     fun release()
 
     // Current media & source context for casting
+    val castContextReadyVersion: StateFlow<Long>
+        get() = defaultCastContextReadyVersion
+
     fun getCurrentCastContext(): Pair<MediaFile.Video, MediaSource>? = null
+    fun setSuppressLocalAutoPlay(suppress: Boolean) {}
+    fun resumeLocalPlayback(positionMs: Long = 0L) {}
 }

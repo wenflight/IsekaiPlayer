@@ -335,7 +335,8 @@ data class BrowserActions(
     val onAddRemoteSource: () -> Unit = {},
     val onPlayNetworkStream: () -> Unit = {},
     val onSourcesClick: () -> Unit = {},
-    val onOpenTaskQueue: () -> Unit = {}
+    val onOpenTaskQueue: () -> Unit = {},
+    val onOpenCastDialog: () -> Unit = {}
 )
 
 /**

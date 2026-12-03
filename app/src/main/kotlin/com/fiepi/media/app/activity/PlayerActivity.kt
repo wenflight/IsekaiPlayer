@@ -164,6 +164,18 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun handleIntent(intent: Intent) {
         val data: Uri? = intent.data
+        val hasMediaPayload = data != null ||
+            intent.hasExtra(EXTRA_PLAYLIST_ID) ||
+            (intent.hasExtra(EXTRA_SOURCE_ID) && intent.hasExtra(EXTRA_VIDEO_PATH))
+
+        if (hasMediaPayload) {
+            if (castSessionManager.hasTargetDevice()) {
+                castSessionManager.armDirectCast()
+            } else {
+                castSessionManager.ensureLocalPlaybackReady()
+            }
+        }
+
         if (data != null) {
             // Attempt to retrieve file name as title
             val rawTitle = try {

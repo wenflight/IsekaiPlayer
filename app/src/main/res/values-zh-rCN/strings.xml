@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA · 系统投屏（适合无字幕视频）</string>
     <string name="cast_switch_device">切换设备</string>
     <string name="cast_stop">退出投屏</string>
+    <string name="cast_preselected_to">已选投屏端：%s</string>
+    <string name="cast_preselected_hint">点击任意视频将直接投屏播放</string>
+    <string name="cast_disconnect_play_local">改为手机播放</string>
+    <string name="cast_retry">重试</string>
+    <string name="cast_connecting_to">正在投屏到 %s…</string>
     <string name="cast_state_playing">正在电视上播放</string>
     <string name="cast_state_paused">已暂停</string>
     <string name="cast_state_buffering">缓冲中…</string>

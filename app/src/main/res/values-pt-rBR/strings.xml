@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA • Melhor para vídeos sem legendas</string>
     <string name="cast_switch_device">Trocar dispositivo</string>
     <string name="cast_stop">Desconectar</string>
+    <string name="cast_preselected_to">Destino: %s</string>
+    <string name="cast_preselected_hint">Toque em um vídeo para transmitir direto</string>
+    <string name="cast_disconnect_play_local">Reproduzir no celular</string>
+    <string name="cast_retry">Tentar novamente</string>
+    <string name="cast_connecting_to">Transmitindo para %s…</string>
     <string name="cast_state_playing">Reproduzindo na TV</string>
     <string name="cast_state_paused">Pausado</string>
     <string name="cast_state_buffering">Carregando…</string>

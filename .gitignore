@@ -15,3 +15,13 @@ local.properties
 /.kotlin
 # Native build environment
 cross_file.txt
+
+# Windows receiver Python/PyInstaller artifacts
+windows-receiver/__pycache__/
+windows-receiver/**/__pycache__/
+windows-receiver/*.pyc
+windows-receiver/build/
+windows-receiver/dist/
+windows-receiver/*.spec
+windows-receiver/.venv/
+windows-receiver/.pytest_cache/

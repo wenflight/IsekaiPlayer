@@ -303,6 +303,11 @@
     <string name="cast_badge_dlna">DLNA • Pour vidéos sans sous-titres</string>
     <string name="cast_switch_device">Changer d’appareil</string>
     <string name="cast_stop">Arrêter</string>
+    <string name="cast_preselected_to">Appareil sélectionné : %s</string>
+    <string name="cast_preselected_hint">Touchez une vidéo pour diffuser directement</string>
+    <string name="cast_disconnect_play_local">Lire sur téléphone</string>
+    <string name="cast_retry">Réessayer</string>
+    <string name="cast_connecting_to">Diffusion vers %s…</string>
     <string name="cast_state_playing">Lecture sur la TV</string>
     <string name="cast_state_paused">En pause</string>
     <string name="cast_state_buffering">Mise en mémoire tampon…</string>

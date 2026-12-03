@@ -59,8 +59,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -73,6 +75,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.window.core.layout.WindowSizeClass
 import com.fiepi.media.app.R
+import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.ui.components.AppBackHandler
 import com.fiepi.media.app.ui.components.SplitPaneLayout
 import com.fiepi.media.app.ui.components.rememberSplitPaneState
@@ -96,12 +99,14 @@ import com.fiepi.media.app.ui.screen.browser.viewmodel.BrowserIntent
 import com.fiepi.media.app.ui.screen.browser.viewmodel.BrowserMode
 import com.fiepi.media.app.ui.screen.browser.viewmodel.BrowserState
 import com.fiepi.media.app.ui.screen.browser.viewmodel.BrowserViewModel
+import com.fiepi.media.app.ui.screen.player.components.CastDeviceDialog
 import com.fiepi.media.domain.model.history.PlaybackHistory
 import com.fiepi.media.domain.model.playlist.Playlist
 import com.fiepi.media.domain.model.playlist.PlaylistItem
 import com.fiepi.media.domain.model.source.SourceType
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -112,10 +117,13 @@ import org.koin.compose.viewmodel.koinViewModel
 fun BrowserScreen(
     onNavigate: (AppNavKey) -> Unit,
     viewModel: BrowserViewModel = koinViewModel(),
+    castSessionManager: CastSessionManager = koinInject(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsState()
+    val castState by castSessionManager.uiState.collectAsState()
+    var showCastDialog by remember { mutableStateOf(false) }
     val historyPagingItems = viewModel.historyPagingFlow.collectAsLazyPagingItems()
     val playlistPagingItems = viewModel.playlistItemPagingFlow.collectAsLazyPagingItems()
 
@@ -271,6 +279,10 @@ fun BrowserScreen(
                 onSourcesClick = { scope.launch { drawerState.open() } },
                 onOpenTaskQueue = {
                     onNavigate(AppNavKey.FileTaskQueue)
+                },
+                onOpenCastDialog = {
+                    castSessionManager.refreshDevices()
+                    showCastDialog = true
                 }
             )
         }
@@ -285,6 +297,7 @@ fun BrowserScreen(
         scrollState = scrollState,
         historyItems = historyPagingItems,
         playlistItems = playlistPagingItems,
+        isCastConnected = castState.targetDevice != null,
         actions = actions
     )
 
@@ -294,6 +307,41 @@ fun BrowserScreen(
         state = state,
         viewModel = viewModel
     )
+
+    if (showCastDialog) {
+        CastDeviceDialog(
+            castState = castState,
+            onRefresh = castSessionManager::refreshDevices,
+            onSelectDevice = { device ->
+                if (castState.activeDevice != null) {
+                    castSessionManager.startCast(device)
+                } else {
+                    castSessionManager.selectTargetDevice(device)
+                }
+                showCastDialog = false
+            },
+            onConnectManual = { host ->
+                if (castState.activeDevice != null) {
+                    castSessionManager.connectManualHost(host)
+                } else {
+                    castSessionManager.connectManualTarget(host) {
+                        showCastDialog = false
+                    }
+                }
+            },
+            onDisconnect = if (castState.targetDevice != null) {
+                {
+                    if (castState.activeDevice != null) {
+                        castSessionManager.stopCast(syncPositionToPhone = false)
+                    } else {
+                        castSessionManager.clearSelectedDevice()
+                    }
+                    showCastDialog = false
+                }
+            } else null,
+            onDismiss = { showCastDialog = false }
+        )
+    }
 }
 
 /**
@@ -310,6 +358,7 @@ fun BrowserScreenContent(
     historyItems: LazyPagingItems<PlaybackHistory> = flowOf(PagingData.from(emptyList<PlaybackHistory>())).collectAsLazyPagingItems(),
     playlistItems: LazyPagingItems<PlaylistItem> = flowOf(PagingData.from(emptyList<PlaylistItem>())).collectAsLazyPagingItems(),
     drawerState: DrawerState = rememberDrawerState(DrawerValue.Closed),
+    isCastConnected: Boolean = false,
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
     val isExpanded =
@@ -364,7 +413,8 @@ fun BrowserScreenContent(
                             actions = actions,
                             historyItems = historyItems,
                             playlistItems = playlistItems,
-                            hasPermanentDrawer = isExpanded
+                            hasPermanentDrawer = isExpanded,
+                            isCastConnected = isCastConnected
                         )
                     }
                 }

@@ -21,9 +21,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class CastSessionManager(
     private val context: Context,
@@ -47,6 +49,138 @@ class CastSessionManager(
 
     private var scanJob: Job? = null
     private var pollJob: Job? = null
+    private var directCastJob: Job? = null
+
+    fun hasTargetDevice(): Boolean = _uiState.value.targetDevice != null
+
+    fun ensureLocalPlaybackReady() {
+        directCastJob?.cancel()
+        directCastJob = null
+        mediaPlayer.setSuppressLocalAutoPlay(false)
+        _uiState.update { it.copy(pendingDirectCast = false) }
+    }
+
+    fun selectTargetDevice(device: CastDevice) {
+        _uiState.update {
+            it.copy(
+                selectedDevice = device,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun clearSelectedDevice() {
+        directCastJob?.cancel()
+        directCastJob = null
+        mediaPlayer.setSuppressLocalAutoPlay(false)
+        _uiState.update {
+            it.copy(
+                selectedDevice = null,
+                pendingDirectCast = false,
+                isConnecting = false,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun connectManualTarget(hostInput: String, onConnected: () -> Unit = {}) {
+        val trimmed = hostInput.trim()
+        if (trimmed.isEmpty()) return
+        scope.launch {
+            _uiState.update { it.copy(isConnecting = true, errorMessage = null) }
+            val device = isekaiCastClient.probeManualHost(trimmed)
+            if (device != null) {
+                prefs.edit().putString("last_manual_host", trimmed).apply()
+                _uiState.update { state ->
+                    val updatedList = (listOf(device) + state.devices).distinctBy { it.id }
+                    state.copy(
+                        isConnecting = false,
+                        devices = updatedList,
+                        selectedDevice = device,
+                        lastManualHost = trimmed,
+                        errorMessage = null
+                    )
+                }
+                onConnected()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isConnecting = false,
+                        errorMessage = context.getString(R.string.cast_error_connect_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    fun armDirectCast() {
+        if (_uiState.value.targetDevice == null) return
+        directCastJob?.cancel()
+        val baselineVersion = mediaPlayer.castContextReadyVersion.value
+        mediaPlayer.setSuppressLocalAutoPlay(true)
+        _uiState.update {
+            it.copy(
+                pendingDirectCast = true,
+                isConnecting = true,
+                errorMessage = null
+            )
+        }
+        directCastJob = scope.launch {
+            val ready = withTimeoutOrNull(15_000L) {
+                mediaPlayer.castContextReadyVersion.first { it > baselineVersion }
+            }
+            val currentTarget = _uiState.value.targetDevice
+            if (ready == null) {
+                mediaPlayer.setSuppressLocalAutoPlay(false)
+                _uiState.update {
+                    it.copy(
+                        isConnecting = false,
+                        errorMessage = context.getString(R.string.cast_error_no_media)
+                    )
+                }
+                return@launch
+            }
+            if (currentTarget == null) {
+                mediaPlayer.setSuppressLocalAutoPlay(false)
+                _uiState.update {
+                    it.copy(
+                        pendingDirectCast = false,
+                        isConnecting = false
+                    )
+                }
+                return@launch
+            }
+            startCastInternal(currentTarget)
+        }
+    }
+
+    fun retryDirectCast() {
+        val target = _uiState.value.targetDevice ?: return
+        directCastJob?.cancel()
+        directCastJob = scope.launch {
+            startCastInternal(target)
+        }
+    }
+
+    fun fallbackToLocalPlayback() {
+        directCastJob?.cancel()
+        directCastJob = null
+        pollJob?.cancel()
+        pollJob = null
+        val resumePos = mediaPlayer.state.value.currentPosition.coerceAtLeast(0L)
+        _uiState.update {
+            it.copy(
+                activeDevice = null,
+                selectedDevice = null,
+                pendingDirectCast = false,
+                playbackState = CastPlaybackState(),
+                isConnecting = false,
+                errorMessage = null
+            )
+        }
+        CastKeepAliveService.stop(context)
+        mediaPlayer.resumeLocalPlayback(resumePos)
+    }
 
     fun refreshDevices() {
         scanJob?.cancel()
@@ -218,7 +352,9 @@ class CastSessionManager(
         _uiState.update {
             it.copy(
                 isConnecting = false,
+                selectedDevice = device,
                 activeDevice = device,
+                pendingDirectCast = false,
                 playbackState = initialRemoteState,
                 errorMessage = null
             )
@@ -229,12 +365,16 @@ class CastSessionManager(
     fun stopCast(syncPositionToPhone: Boolean = true) {
         val active = _uiState.value.activeDevice
         val lastPos = _uiState.value.playbackState.positionMs
+        directCastJob?.cancel()
+        directCastJob = null
         pollJob?.cancel()
         pollJob = null
 
         _uiState.update {
             it.copy(
                 activeDevice = null,
+                selectedDevice = null,
+                pendingDirectCast = false,
                 playbackState = CastPlaybackState(),
                 isConnecting = false,
                 errorMessage = null
@@ -252,8 +392,10 @@ class CastSessionManager(
                 }
             }
             castMediaProxy.stop()
-            if (syncPositionToPhone && lastPos > 0L) {
-                mediaPlayer.seekTo(lastPos)
+            if (syncPositionToPhone) {
+                mediaPlayer.resumeLocalPlayback(lastPos)
+            } else {
+                mediaPlayer.setSuppressLocalAutoPlay(false)
             }
         }
     }
