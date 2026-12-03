@@ -253,6 +253,7 @@ fun PlayerScreen(
                 onSelectTrack = castSessionManager::selectTrack,
                 onSubtitleDelayChange = castSessionManager::setSubtitleDelay,
                 onScaleModeChange = castSessionManager::setScaleMode,
+                onDecoderModeChange = castSessionManager::setDecoderMode,
                 onAddExternalSubtitle = castSessionManager::addExternalSubtitle
             )
         }

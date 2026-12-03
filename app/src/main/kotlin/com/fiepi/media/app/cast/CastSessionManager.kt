@@ -375,6 +375,17 @@ class CastSessionManager(
         }
     }
 
+    fun setDecoderMode(decoderMode: String) {
+        val device = _uiState.value.activeDevice ?: return
+        if (device.type != CastDeviceType.ISEKAI_CAST) return
+        scope.launch {
+            isekaiCastClient.sendCommand(
+                device,
+                CastCommandRequest(action = "set_decoder_mode", decoderMode = decoderMode)
+            )?.let(::updateRemoteState)
+        }
+    }
+
     fun addExternalSubtitle(uri: Uri) {
         val device = _uiState.value.activeDevice ?: return
         if (device.type != CastDeviceType.ISEKAI_CAST) return

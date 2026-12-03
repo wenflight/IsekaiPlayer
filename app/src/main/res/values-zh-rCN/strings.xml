@@ -318,6 +318,13 @@
     <string name="cast_error_no_media">当前没有可投屏的视频</string>
     <string name="cast_error_no_lan">未获取到局域网 IP，请检查 Wi-Fi 连接</string>
     <string name="cast_error_connect_failed">连接投屏设备失败</string>
+    <string name="cast_return_to_remote">点击回到投屏控制界面</string>
+    <string name="cast_decoder_mode">解码模式</string>
+    <string name="cast_decoder_auto">硬解直通（推荐）</string>
+    <string name="cast_decoder_copy">硬解拷贝（兼容）</string>
+    <string name="cast_decoder_sw">软件解码（保底）</string>
+    <string name="cast_decoder_vulkan">Vulkan</string>
+    <string name="cast_no_subtitles_hint">当前未检测到内封字幕，可点击下方按钮加载手机本地字幕。</string>
     <string name="player_osd_none">关闭</string>
     <string name="player_osd_stats_header_title">信息</string>
     <string name="player_osd_stats_general">常规统计 (P1)</string>

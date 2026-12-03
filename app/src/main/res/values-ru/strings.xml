@@ -318,6 +318,13 @@
     <string name="cast_error_no_media">Нет активного видео</string>
     <string name="cast_error_no_lan">Недоступен локальный IP. Проверьте Wi-Fi.</string>
     <string name="cast_error_connect_failed">Не удалось подключиться к приёмнику</string>
+    <string name="cast_return_to_remote">Нажмите, чтобы вернуться к управлению</string>
+    <string name="cast_decoder_mode">Декодер</string>
+    <string name="cast_decoder_auto">HW прямой (Рек.)</string>
+    <string name="cast_decoder_copy">HW копия</string>
+    <string name="cast_decoder_sw">Программный</string>
+    <string name="cast_decoder_vulkan">Vulkan</string>
+    <string name="cast_no_subtitles_hint">Встроенные субтитры не найдены. Загрузите локальный файл ниже.</string>
     <string name="player_osd_none">Выкл</string>
     <string name="player_osd_stats_header_title">Информация</string>
     <string name="player_osd_stats_general">Общая статистика (P1)</string>

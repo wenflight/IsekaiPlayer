@@ -318,6 +318,13 @@
     <string name="cast_error_no_media">Aucune vidéo active à diffuser</string>
     <string name="cast_error_no_lan">Adresse IP locale indisponible. Vérifiez le Wi-Fi.</string>
     <string name="cast_error_connect_failed">Échec de connexion au récepteur</string>
+    <string name="cast_return_to_remote">Appuyer pour revenir au contrôle</string>
+    <string name="cast_decoder_mode">Décodeur</string>
+    <string name="cast_decoder_auto">Matériel (Rec.)</string>
+    <string name="cast_decoder_copy">Matériel copie</string>
+    <string name="cast_decoder_sw">Logiciel</string>
+    <string name="cast_decoder_vulkan">Vulkan</string>
+    <string name="cast_no_subtitles_hint">Aucun sous-titre intégré détecté. Vous pouvez charger un fichier local ci-dessous.</string>
     <string name="player_osd_none">Désactivé</string>
     <string name="player_osd_stats_header_title">Informations</string>
     <string name="player_osd_stats_general">Statistiques générales (P1)</string>

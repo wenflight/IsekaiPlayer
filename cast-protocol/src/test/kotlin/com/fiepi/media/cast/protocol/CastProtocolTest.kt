@@ -39,7 +39,8 @@ class CastProtocolTest {
             action = "add_subtitle",
             subtitleUrl = "http://192.168.1.10:9000/cast/abc/subtitle/1/sub.srt",
             subtitleTitle = "sub.srt",
-            subtitleLang = "en"
+            subtitleLang = "en",
+            decoderMode = "copy"
         )
         val encoded = CastJson.encodeToString(CastCommandRequest.serializer(), cmd)
         val decoded = CastJson.decodeFromString(CastCommandRequest.serializer(), encoded)
@@ -61,6 +62,8 @@ class CastProtocolTest {
             videoScaleMode = "fit",
             audioTracks = listOf(CastTrackInfo(id = 1, type = "audio", title = "Japanese", language = "jpn", selected = true)),
             subtitleTracks = listOf(CastTrackInfo(id = 2, type = "sub", title = "CHS", language = "chi", selected = true, external = true, codec = "ass")),
+            decoderMode = "copy",
+            hwdecCurrent = "mediacodec-copy",
             errorMessage = null
         )
         val encoded = CastJson.encodeToString(CastPlaybackState.serializer(), state)

@@ -94,7 +94,7 @@ class CastKeepAliveService : Service() {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, PlayerActivity::class.java),
+            PlayerActivity.newResumeCastIntent(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val stopIntent = PendingIntent.getService(

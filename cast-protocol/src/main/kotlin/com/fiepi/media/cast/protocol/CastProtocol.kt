@@ -58,7 +58,8 @@ data class CastCommandRequest(
     val scaleMode: String? = null,
     val subtitleUrl: String? = null,
     val subtitleTitle: String? = null,
-    val subtitleLang: String? = null
+    val subtitleLang: String? = null,
+    val decoderMode: String? = null
 )
 
 @Serializable
@@ -86,5 +87,7 @@ data class CastPlaybackState(
     val videoScaleMode: String = "fit",
     val audioTracks: List<CastTrackInfo> = emptyList(),
     val subtitleTracks: List<CastTrackInfo> = emptyList(),
+    val decoderMode: String = "auto",
+    val hwdecCurrent: String = "",
     val errorMessage: String? = null
 )

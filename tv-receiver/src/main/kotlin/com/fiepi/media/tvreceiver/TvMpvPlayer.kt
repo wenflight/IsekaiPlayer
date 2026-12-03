@@ -6,7 +6,9 @@ import com.fiepi.media.cast.protocol.CastCommandRequest
 import com.fiepi.media.cast.protocol.CastLoadRequest
 import com.fiepi.media.cast.protocol.CastPlaybackState
 import com.fiepi.media.cast.protocol.CastTrackInfo
+import com.fiepi.mpv.MpvLib
 import com.fiepi.mpv.constants.MpvEvent
+import com.fiepi.mpv.constants.MpvLogLevel
 import com.fiepi.mpv.controller.MpvConfigProvider
 import com.fiepi.mpv.controller.MpvController
 import com.fiepi.mpv.model.MpvAudioConfig
@@ -32,32 +34,84 @@ class TvMpvPlayer(
     context: Context,
     private val onPlaybackStoppedOrEnded: () -> Unit = {}
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val mpvController = MpvController(context.applicationContext, MpvConfigProvider(context.applicationContext))
+    companion object {
+        const val MODE_AUTO = "auto"
+        const val MODE_COPY = "copy"
+        const val MODE_SW = "sw"
+        const val MODE_VULKAN = "vulkan"
 
-    private val _state = MutableStateFlow(CastPlaybackState())
+        private const val PREFS_NAME = "tv_receiver_prefs"
+        private const val KEY_DECODER_MODE = "decoder_mode"
+    }
+
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mpvController = MpvController(appContext, MpvConfigProvider(appContext))
+
+    private var currentDecoderMode: String = normalizeMode(prefs.getString(KEY_DECODER_MODE, MODE_AUTO))
+    private val _state = MutableStateFlow(CastPlaybackState(decoderMode = currentDecoderMode))
     val state: StateFlow<CastPlaybackState> = _state.asStateFlow()
 
     @Volatile
     private var pendingLoadRequest: CastLoadRequest? = null
 
+    @Volatile
+    private var lastLoadRequest: CastLoadRequest? = null
+
+    private val logObserver = object : MpvLib.LogObserver {
+        override fun logMessage(prefix: String, level: Int, text: String) {
+            if (level <= MpvLogLevel.MPV_LOG_LEVEL_ERROR && _state.value.state != "idle") {
+                val lower = text.lowercase()
+                if (lower.contains("vo") || lower.contains("hwdec") || lower.contains("ffmpeg") || lower.contains("opengl") || lower.contains("mediacodec")) {
+                    _state.update { it.copy(errorMessage = "[$prefix] ${text.trim()}") }
+                }
+            }
+        }
+    }
+
     init {
-        val tvConfig = MpvConfig(
+        mpvController.addLogObserver(logObserver)
+        scope.launch {
+            mpvController.initialize(buildConfig(currentDecoderMode))
+            observeMpvEvents()
+        }
+    }
+
+    private fun normalizeMode(mode: String?): String {
+        return when (mode) {
+            MODE_COPY, MODE_SW, MODE_VULKAN, MODE_AUTO -> mode
+            else -> MODE_AUTO
+        }
+    }
+
+    private fun buildConfig(mode: String): MpvConfig {
+        val (vo, gpuApi, hwdec) = when (mode) {
+            MODE_COPY -> Triple("gpu", "opengl", "mediacodec-copy,no")
+            MODE_SW -> Triple("gpu", "opengl", "no")
+            MODE_VULKAN -> Triple("gpu-next", "vulkan", "mediacodec,mediacodec-copy,no")
+            else -> Triple("gpu", "opengl", "mediacodec,mediacodec-copy,no")
+        }
+
+        return MpvConfig(
             static = MpvStaticConfig(
-                vo = "gpu",
-                gpuApi = "opengl",
+                vo = vo,
+                gpuApi = gpuApi,
                 profile = "fast",
                 videoSync = "audio",
                 audioOutput = "audiotrack,aaudio,opensles",
                 tlsVerify = false,
-                overrideProfile = false
+                overrideProfile = false,
+                androidDolbyVisionOutput = "",
+                androidKeepVideoFrame = false
             ),
             runtime = MpvRuntimeConfig(
                 decoder = MpvDecoderConfig(
-                    hwdec = "mediacodec-copy,mediacodec,no",
+                    hwdec = hwdec,
                     hwdecCodecs = "all",
                     framedrop = "vo",
-                    deband = false
+                    deband = false,
+                    hdrPassthrough = false
                 ),
                 audio = MpvAudioConfig(
                     volume = 100.0,
@@ -76,11 +130,6 @@ class TvMpvPlayer(
                 )
             )
         )
-
-        scope.launch {
-            mpvController.initialize(tvConfig)
-            observeMpvEvents()
-        }
     }
 
     private fun observeMpvEvents() {
@@ -113,6 +162,12 @@ class TvMpvPlayer(
                             "eof-reached" -> if (event.value) {
                                 _state.update { it.copy(isPlaying = false, state = "paused") }
                             }
+                        }
+                    }
+
+                    is MpvEventData.PropertyString -> {
+                        if (event.name == "hwdec-current") {
+                            _state.update { it.copy(hwdecCurrent = event.value) }
                         }
                     }
 
@@ -214,6 +269,7 @@ class TvMpvPlayer(
     }
 
     suspend fun load(request: CastLoadRequest): CastPlaybackState {
+        lastLoadRequest = request
         pendingLoadRequest = request
         _state.update {
             it.copy(
@@ -225,11 +281,50 @@ class TvMpvPlayer(
                 playbackSpeed = request.playbackSpeed,
                 subtitleDelayMs = request.subtitleDelayMs,
                 videoScaleMode = request.videoScaleMode,
+                decoderMode = currentDecoderMode,
                 errorMessage = null
             )
         }
         mpvController.isReady.first { it }
         mpvController.playFile(request.videoUrl, request.positionMs)
+        return _state.value
+    }
+
+    suspend fun setDecoderMode(mode: String): CastPlaybackState {
+        val normalized = normalizeMode(mode)
+        if (normalized == currentDecoderMode && _state.value.hwdecCurrent.isNotBlank()) {
+            return _state.value
+        }
+        currentDecoderMode = normalized
+        prefs.edit().putString(KEY_DECODER_MODE, normalized).apply()
+
+        val activeReq = lastLoadRequest
+        val resumePos = _state.value.positionMs.coerceAtLeast(0L)
+        val isIdle = _state.value.state == "idle" || activeReq == null
+
+        _state.update {
+            it.copy(
+                decoderMode = normalized,
+                hwdecCurrent = "",
+                errorMessage = null,
+                isBuffering = !isIdle
+            )
+        }
+
+        mpvController.restart(buildConfig(normalized))
+        mpvController.isReady.first { it }
+
+        if (!isIdle && activeReq != null) {
+            val reloaded = activeReq.copy(
+                positionMs = resumePos,
+                playbackSpeed = _state.value.playbackSpeed,
+                subtitleDelayMs = _state.value.subtitleDelayMs,
+                videoScaleMode = _state.value.videoScaleMode
+            )
+            lastLoadRequest = reloaded
+            pendingLoadRequest = reloaded
+            mpvController.playFile(reloaded.videoUrl, resumePos)
+        }
         return _state.value
     }
 
@@ -282,6 +377,9 @@ class TvMpvPlayer(
                 applyScaleMode(mode)
                 _state.update { it.copy(videoScaleMode = mode) }
             }
+            "set_decoder_mode" -> cmd.decoderMode?.let { mode ->
+                setDecoderMode(mode)
+            }
             "add_subtitle" -> cmd.subtitleUrl?.let { url ->
                 mpvController.selectTrack("sid", "no")
                 mpvController.addSubtitle(url, cmd.subtitleLang)
@@ -294,8 +392,9 @@ class TvMpvPlayer(
 
     suspend fun stop() {
         pendingLoadRequest = null
+        lastLoadRequest = null
         mpvController.command("stop")
-        _state.value = CastPlaybackState()
+        _state.value = CastPlaybackState(decoderMode = currentDecoderMode)
         onPlaybackStoppedOrEnded()
     }
 
@@ -329,6 +428,7 @@ class TvMpvPlayer(
     }
 
     fun destroy() {
+        mpvController.removeLogObserver(logObserver)
         scope.launch { mpvController.destroy() }
     }
 }

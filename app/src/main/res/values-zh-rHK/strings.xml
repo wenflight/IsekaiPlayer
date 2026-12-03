@@ -318,6 +318,13 @@
     <string name="cast_error_no_media">目前沒有可投放的影片</string>
     <string name="cast_error_no_lan">無法取得區網 IP，請檢查 Wi-Fi 連線</string>
     <string name="cast_error_connect_failed">連線投放裝置失敗</string>
+    <string name="cast_return_to_remote">點擊返回投放遙控介面</string>
+    <string name="cast_decoder_mode">解碼模式</string>
+    <string name="cast_decoder_auto">硬解直通（推薦）</string>
+    <string name="cast_decoder_copy">硬解拷貝（兼容）</string>
+    <string name="cast_decoder_sw">軟件解碼（保底）</string>
+    <string name="cast_decoder_vulkan">Vulkan</string>
+    <string name="cast_no_subtitles_hint">目前未偵測到內置字幕，可點擊下方按鈕載入本機字幕。</string>
     <string name="player_osd_none">關閉</string>
     <string name="player_osd_stats_header_title">信息</string>
     <string name="player_osd_stats_general">常規統計 (P1)</string>
