@@ -325,6 +325,8 @@
     <string name="cast_error_connect_failed">レシーバーへの接続に失敗しました</string>
     <string name="cast_return_to_remote">タップしてキャスト操作画面に戻る</string>
     <string name="cast_decoder_mode">デコーダー</string>
+    <string name="cast_decoder_exo">ExoPlayer HW（TV推奨）</string>
+    <string name="cast_decoder_embed">mpv 埋め込みHW（OpenGLなし）</string>
     <string name="cast_decoder_auto">HW 直通（推奨）</string>
     <string name="cast_decoder_copy">HW コピー（互換）</string>
     <string name="cast_decoder_sw">ソフトウェア</string>

@@ -1,65 +1,89 @@
 package com.fiepi.media.app.cast
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.DatagramPacket
-import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.MulticastSocket
+import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class DlnaClient(
     private val context: Context
 ) {
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(3500, TimeUnit.MILLISECONDS)
         .build()
 
     private val xmlMediaType = "text/xml; charset=\"utf-8\"".toMediaType()
 
-    suspend fun discoverDevices(timeoutMs: Long = 2500L): List<CastDevice> = withContext(Dispatchers.IO) {
+    suspend fun discoverDevices(timeoutMs: Long = 2800L): List<CastDevice> = withContext(Dispatchers.IO) {
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val multicastLock = wifiManager?.createMulticastLock("isekai_dlna_discover")?.apply {
             setReferenceCounted(false)
             runCatching { acquire() }
         }
 
-        val locations = LinkedHashSet<String>()
-        try {
-            DatagramSocket().use { socket ->
-                socket.broadcast = true
-                socket.soTimeout = 450
-                val group = InetAddress.getByName("239.255.255.250")
-                val targets = listOf(
-                    "urn:schemas-upnp-org:service:AVTransport:1",
-                    "urn:schemas-upnp-org:device:MediaRenderer:1"
-                )
-                for (st in targets) {
-                    val data = DlnaProtocol.buildMSearchPacket(st).toByteArray(Charsets.UTF_8)
-                    val packet = DatagramPacket(data, data.size, group, 1900)
-                    runCatching { socket.send(packet) }
-                }
+        val lanNetwork = findActiveLanNetwork()
+        val lanInterfaces = findLanMulticastInterfaces()
+        val locations = ConcurrentHashMap.newKeySet<String>()
 
-                val deadline = System.currentTimeMillis() + timeoutMs
-                val buf = ByteArray(4096)
-                while (System.currentTimeMillis() < deadline) {
-                    val recv = DatagramPacket(buf, buf.size)
-                    try {
-                        socket.receive(recv)
-                        val text = String(recv.data, recv.offset, recv.length, Charsets.UTF_8)
-                        DlnaProtocol.parseSsdpLocation(text)?.let { locations.add(it) }
-                    } catch (_: SocketTimeoutException) {
-                        // Continue waiting until deadline
-                    }
+        try {
+            val targets = listOf(
+                "urn:schemas-upnp-org:service:AVTransport:1",
+                "urn:schemas-upnp-org:device:MediaRenderer:1",
+                "upnp:rootdevice",
+                "ssdp:all"
+            )
+            val packets = targets.map { st ->
+                DlnaProtocol.buildMSearchPacket(st).toByteArray(Charsets.UTF_8)
+            }
+            val group = InetAddress.getByName("239.255.255.250")
+
+            if (lanInterfaces.isNotEmpty()) {
+                coroutineScope {
+                    lanInterfaces.map { (iface, ipv4) ->
+                        async(Dispatchers.IO) {
+                            runSsdpSearch(
+                                bindAddress = ipv4,
+                                networkInterface = iface,
+                                lanNetwork = lanNetwork,
+                                group = group,
+                                packets = packets,
+                                timeoutMs = timeoutMs,
+                                locations = locations
+                            )
+                        }
+                    }.awaitAll()
                 }
+            } else {
+                runSsdpSearch(
+                    bindAddress = null,
+                    networkInterface = null,
+                    lanNetwork = lanNetwork,
+                    group = group,
+                    packets = packets,
+                    timeoutMs = timeoutMs,
+                    locations = locations
+                )
             }
         } catch (_: Exception) {
         } finally {
@@ -70,18 +94,144 @@ class DlnaClient(
             }
         }
 
+        val lanClient = lanNetwork?.let { net ->
+            runCatching {
+                httpClient.newBuilder()
+                    .socketFactory(net.socketFactory)
+                    .build()
+            }.getOrNull()
+        }
+
+        val fetched = coroutineScope {
+            locations.map { location ->
+                async(Dispatchers.IO) {
+                    (lanClient?.let { client -> fetchDeviceDescription(location, client) }
+                        ?: fetchDeviceDescription(location, httpClient))
+                }
+            }.awaitAll()
+        }
+
         val results = LinkedHashMap<String, CastDevice>()
-        for (location in locations) {
-            val device = fetchDeviceDescription(location) ?: continue
-            results[device.id] = device
+        for (device in fetched) {
+            if (device != null) {
+                results[device.id] = device
+            }
         }
         results.values.toList()
     }
 
-    private fun fetchDeviceDescription(locationUrl: String): CastDevice? {
+    private fun runSsdpSearch(
+        bindAddress: Inet4Address?,
+        networkInterface: NetworkInterface?,
+        lanNetwork: Network?,
+        group: InetAddress,
+        packets: List<ByteArray>,
+        timeoutMs: Long,
+        locations: MutableSet<String>
+    ) {
+        runCatching {
+            val socket = if (bindAddress != null) {
+                MulticastSocket(InetSocketAddress(bindAddress, 0))
+            } else {
+                MulticastSocket()
+            }
+            socket.use { sock ->
+                if (networkInterface != null) {
+                    runCatching { sock.networkInterface = networkInterface }
+                }
+                if (lanNetwork != null) {
+                    runCatching { lanNetwork.bindSocket(sock) }
+                }
+                sock.broadcast = true
+                runCatching { sock.timeToLive = 4 }
+                sock.soTimeout = 300
+
+                fun sendBurst() {
+                    for (data in packets) {
+                        val packet = DatagramPacket(data, data.size, group, 1900)
+                        runCatching { sock.send(packet) }
+                    }
+                }
+
+                val startTime = System.currentTimeMillis()
+                val deadline = startTime + timeoutMs
+                var secondBurstSent = false
+                sendBurst()
+
+                val buf = ByteArray(4096)
+                while (System.currentTimeMillis() < deadline) {
+                    val now = System.currentTimeMillis()
+                    if (!secondBurstSent && now - startTime >= 450L) {
+                        secondBurstSent = true
+                        sendBurst()
+                    }
+                    val recv = DatagramPacket(buf, buf.size)
+                    try {
+                        sock.receive(recv)
+                        val text = String(recv.data, recv.offset, recv.length, Charsets.UTF_8)
+                        DlnaProtocol.parseSsdpLocation(text)?.let { locations.add(it) }
+                    } catch (_: SocketTimeoutException) {
+                        // Continue waiting until deadline
+                    }
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun findActiveLanNetwork(): Network? {
+        return runCatching {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching null
+            val candidates = buildList {
+                cm.activeNetwork?.let { add(it) }
+                cm.allNetworks.forEach { add(it) }
+            }.distinct()
+
+            candidates.firstOrNull { network ->
+                val caps = cm.getNetworkCapabilities(network) ?: return@firstOrNull false
+                val hasLanTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                val notVpn = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                hasLanTransport && notVpn
+            }
+        }.getOrNull()
+    }
+
+    private fun findLanMulticastInterfaces(): List<Pair<NetworkInterface, Inet4Address>> {
+        return runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { iface ->
+                    if (!iface.isUp || iface.isLoopback || iface.isVirtual) return@filter false
+                    val name = iface.name.lowercase()
+                    val excluded = listOf("tun", "ppp", "rmnet", "ccmni", "dummy", "lo")
+                    excluded.none { prefix -> name.startsWith(prefix) }
+                }
+                .sortedBy { iface ->
+                    val name = iface.name.lowercase()
+                    when {
+                        name.startsWith("wlan") || name.startsWith("wifi") -> 0
+                        name.startsWith("eth") -> 1
+                        else -> 2
+                    }
+                }
+
+            val pairs = mutableListOf<Pair<NetworkInterface, Inet4Address>>()
+            for (iface in interfaces) {
+                for (addr in iface.inetAddresses) {
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                        pairs.add(iface to addr)
+                    }
+                }
+            }
+            pairs
+        }.getOrDefault(emptyList())
+    }
+
+    private fun fetchDeviceDescription(locationUrl: String, client: OkHttpClient): CastDevice? {
         return runCatching {
             val req = Request.Builder().url(locationUrl).get().build()
-            httpClient.newCall(req).execute().use { resp ->
+            client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
                 val body = resp.body.string()
                 val parsed = DlnaProtocol.parseDeviceDescription(body, locationUrl) ?: return@runCatching null

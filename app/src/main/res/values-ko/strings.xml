@@ -325,6 +325,8 @@
     <string name="cast_error_connect_failed">수신기에 연결하지 못했습니다</string>
     <string name="cast_return_to_remote">탭하여 전송 제어 화면으로 돌아가기</string>
     <string name="cast_decoder_mode">디코더</string>
+    <string name="cast_decoder_exo">ExoPlayer HW(TV 권장)</string>
+    <string name="cast_decoder_embed">mpv 임베디드 HW(No GL)</string>
     <string name="cast_decoder_auto">HW 패스스루(권장)</string>
     <string name="cast_decoder_copy">HW 복사(호환)</string>
     <string name="cast_decoder_sw">소프트웨어</string>

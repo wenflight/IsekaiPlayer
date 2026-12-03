@@ -325,6 +325,8 @@
     <string name="cast_error_connect_failed">Failed to connect to receiver</string>
     <string name="cast_return_to_remote">Tap to return to cast remote</string>
     <string name="cast_decoder_mode">Decoder</string>
+    <string name="cast_decoder_exo">ExoPlayer HW (TV Rec.)</string>
+    <string name="cast_decoder_embed">mpv Embed HW (No GL)</string>
     <string name="cast_decoder_auto">Auto HW (Recommended)</string>
     <string name="cast_decoder_copy">HW Copy</string>
     <string name="cast_decoder_sw">Software</string>

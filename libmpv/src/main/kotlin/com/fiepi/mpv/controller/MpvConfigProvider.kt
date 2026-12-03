@@ -73,10 +73,12 @@ class MpvConfigProvider(private val context: Context) {
 
         // Android platform and GPU rendering base options
         options["profile"] = staticConfig.profile
-        options["gpu-context"] = if (staticConfig.gpuApi == "vulkan") "androidvk" else "android"
-        options["gpu-api"] = staticConfig.gpuApi
-        if (staticConfig.gpuApi == "opengl") {
-            options["opengl-es"] = "yes"
+        if (staticConfig.vo.startsWith("gpu")) {
+            options["gpu-context"] = if (staticConfig.gpuApi == "vulkan") "androidvk" else "android"
+            options["gpu-api"] = staticConfig.gpuApi
+            if (staticConfig.gpuApi == "opengl") {
+                options["opengl-es"] = "yes"
+            }
         }
         options["vo"] = staticConfig.vo
 

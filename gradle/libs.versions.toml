@@ -88,6 +88,7 @@ androidx-media-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-das
 androidx-media-exoplayer-rtsp = { module = "androidx.media3:media3-exoplayer-rtsp", version.ref = "androidx-media"}
 androidx-media-exoplayer-smoothstreaming = { module = "androidx.media3:media3-exoplayer-smoothstreaming", version.ref = "androidx-media"}
 androidx-media-datasource-ktor = { module = "androidx.media3:media3-datasource-ktor", version.ref = "androidx-media"}
+androidx-media-ui = { module = "androidx.media3:media3-ui", version.ref = "androidx-media"}
 
 backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 

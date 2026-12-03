@@ -102,9 +102,13 @@ kotlin {
 
 dependencies {
     implementation(project(":libmpv"))
+    implementation(project(":libffmpeg"))
     implementation(project(":cast-protocol"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.media.exoplayer)
+    implementation(libs.androidx.media.exoplayer.hls)
+    implementation(libs.androidx.media.ui)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.server.core)

@@ -2,6 +2,7 @@ package com.fiepi.media.app.cast
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,5 +80,56 @@ class DlnaProtocolTest {
 
         val stateXml = "<CurrentTransportState>PLAYING</CurrentTransportState>"
         assertEquals("PLAYING", DlnaProtocol.parseTransportState(stateXml))
+    }
+
+    @Test
+    fun parseDeviceDescription_supportsBomPrefixedNamespacesAndRelativePaths() {
+        val prefixedXml = "\uFEFF" + """
+            <?xml version="1.0" encoding="utf-8"?>
+            <d:root xmlns:d="urn:schemas-upnp-org:device-1-0">
+              <d:device>
+                <d:friendlyName>Living Room TV</d:friendlyName>
+                <d:UDN>uuid:prefixed-tv</d:UDN>
+                <d:serviceList>
+                  <d:service>
+                    <d:serviceType>urn:schemas-upnp-org:service:AVTransport:1</d:serviceType>
+                    <d:controlURL>control/AVTransport</d:controlURL>
+                  </d:service>
+                  <d:service>
+                    <d:serviceType>urn:schemas-upnp-org:service:RenderingControl:1</d:serviceType>
+                    <d:controlURL>/dlna/control/RenderingControl</d:controlURL>
+                  </d:service>
+                </d:serviceList>
+              </d:device>
+            </d:root>
+        """.trimIndent()
+
+        val parsed = DlnaProtocol.parseDeviceDescription(prefixedXml, "http://192.168.0.21:8921/dlna/description.xml")
+        assertNotNull(parsed)
+        assertEquals("Living Room TV", parsed?.friendlyName)
+        assertEquals("uuid:prefixed-tv", parsed?.udn)
+        assertEquals("http://192.168.0.21:8921/dlna/control/AVTransport", parsed?.avTransportControlUrl)
+        assertEquals("http://192.168.0.21:8921/dlna/control/RenderingControl", parsed?.renderingControlUrl)
+    }
+
+    @Test
+    fun parseDeviceDescription_rejectsDoctypeDeclarations() {
+        val xxeXml = """
+            <?xml version="1.0"?>
+            <!DOCTYPE root [<!ENTITY test "abc">]>
+            <root xmlns="urn:schemas-upnp-org:device-1-0">
+              <device>
+                <friendlyName>Bad Device</friendlyName>
+                <serviceList>
+                  <service>
+                    <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+                    <controlURL>/control</controlURL>
+                  </service>
+                </serviceList>
+              </device>
+            </root>
+        """.trimIndent()
+
+        assertNull(DlnaProtocol.parseDeviceDescription(xxeXml, "http://192.168.0.10:8080/desc.xml"))
     }
 }

@@ -18,9 +18,11 @@
     <string name="ctrl_no_audio_tracks">暂无可选音轨</string>
     <string name="ctrl_no_sub_tracks">暂无字幕轨</string>
     <string name="decoder_title">选择解码渲染模式（黑屏时可切换）</string>
-    <string name="decoder_auto">硬解直通（推荐）</string>
-    <string name="decoder_copy">硬解拷贝（兼容）</string>
-    <string name="decoder_sw">软件解码（保底）</string>
-    <string name="decoder_vulkan">Vulkan（实验）</string>
+    <string name="decoder_exo">ExoPlayer 硬解（电视推荐）</string>
+    <string name="decoder_embed">mpv 嵌入式硬解（无 OpenGL）</string>
+    <string name="decoder_auto">mpv 硬解直通</string>
+    <string name="decoder_copy">mpv 硬解拷贝（兼容）</string>
+    <string name="decoder_sw">mpv 软件解码（保底）</string>
+    <string name="decoder_vulkan">mpv Vulkan（实验）</string>
     <string name="standby_decoder_fmt">解码模式：%s（按确定键切换）</string>
 </resources>
