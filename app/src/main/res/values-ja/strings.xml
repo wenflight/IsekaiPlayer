@@ -318,6 +318,13 @@
     <string name="cast_error_no_media">キャストできる動画がありません</string>
     <string name="cast_error_no_lan">LAN IP を取得できません。Wi-Fi 接続を確認してください。</string>
     <string name="cast_error_connect_failed">レシーバーへの接続に失敗しました</string>
+    <string name="cast_return_to_remote">タップしてキャスト操作画面に戻る</string>
+    <string name="cast_decoder_mode">デコーダー</string>
+    <string name="cast_decoder_auto">HW 直通（推奨）</string>
+    <string name="cast_decoder_copy">HW コピー（互換）</string>
+    <string name="cast_decoder_sw">ソフトウェア</string>
+    <string name="cast_decoder_vulkan">Vulkan</string>
+    <string name="cast_no_subtitles_hint">内蔵字幕がありません。下のボタンからローカル字幕を読み込めます。</string>
     <string name="player_osd_none">オフ</string>
     <string name="player_osd_stats_header_title">情報</string>
     <string name="player_osd_stats_general">一般統計 (P1)</string>

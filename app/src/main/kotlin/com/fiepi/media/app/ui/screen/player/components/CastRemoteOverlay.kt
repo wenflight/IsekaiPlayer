@@ -5,12 +5,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
@@ -45,13 +46,12 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +59,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -88,7 +87,6 @@ import com.fiepi.media.cast.protocol.CastTrackInfo
 import com.fiepi.media.domain.player.model.TrackType
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CastRemoteOverlay(
     castState: CastUiState,
@@ -105,6 +103,7 @@ fun CastRemoteOverlay(
     onSelectTrack: (TrackType, Int) -> Unit,
     onSubtitleDelayChange: (Long) -> Unit,
     onScaleModeChange: (String) -> Unit,
+    onDecoderModeChange: (String) -> Unit,
     onAddExternalSubtitle: (Uri) -> Unit
 ) {
     val activeDevice = castState.activeDevice ?: return
@@ -115,6 +114,7 @@ fun CastRemoteOverlay(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showDelayDialog by remember { mutableStateOf(false) }
+    var showDecoderDialog by remember { mutableStateOf(false) }
 
     val subtitlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -124,7 +124,7 @@ fun CastRemoteOverlay(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF101218))
@@ -133,12 +133,12 @@ fun CastRemoteOverlay(
                 indication = null
             ) { /* consume touch */ }
             .windowInsetsPadding(WindowInsets.systemBars)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
+        val isCompactHeight = maxHeight < 460.dp
+
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Top bar
@@ -154,7 +154,7 @@ fun CastRemoteOverlay(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.player_control_play),
+                            contentDescription = stringResource(R.string.cast_return_to_remote),
                             tint = Color.White
                         )
                     }
@@ -183,7 +183,9 @@ fun CastRemoteOverlay(
                                 stringResource(R.string.cast_badge_dlna)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.7f)
+                            color = Color.White.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -198,6 +200,7 @@ fun CastRemoteOverlay(
                     }
                     OutlinedButton(
                         onClick = onStopCast,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A80))
                     ) {
                         Icon(
@@ -211,37 +214,41 @@ fun CastRemoteOverlay(
                 }
             }
 
-            // Center title & progress
+            // Center title, slider, transport
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .weight(1f, fill = false),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 10.dp)
             ) {
                 Text(
                     text = playback.title.ifBlank { stringResource(R.string.cast_title) },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = if (isCompactHeight) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
+                val statusText = when {
+                    !playback.errorMessage.isNullOrBlank() -> playback.errorMessage!!
+                    playback.isBuffering -> stringResource(R.string.cast_state_buffering)
+                    playback.isPlaying -> stringResource(R.string.cast_state_playing)
+                    else -> stringResource(R.string.cast_state_paused)
+                }
+                val hwInfo = playback.hwdecCurrent.takeIf { isIsekaiCast && it.isNotBlank() }?.let { " ($it)" } ?: ""
                 Text(
-                    text = when {
-                        !playback.errorMessage.isNullOrBlank() -> playback.errorMessage!!
-                        playback.isBuffering -> stringResource(R.string.cast_state_buffering)
-                        playback.isPlaying -> stringResource(R.string.cast_state_playing)
-                        else -> stringResource(R.string.cast_state_paused)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = statusText + hwInfo,
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (!playback.errorMessage.isNullOrBlank()) {
                         MaterialTheme.colorScheme.error
                     } else {
                         Color.White.copy(alpha = 0.75f)
-                    }
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 val safeDuration = maxOf(playback.durationMs, 1L)
@@ -267,7 +274,9 @@ fun CastRemoteOverlay(
                         activeTrackColor = MaterialTheme.colorScheme.primary,
                         inactiveTrackColor = Color.White.copy(alpha = 0.25f)
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isCompactHeight) 32.dp else 40.dp)
                 )
 
                 Row(
@@ -280,7 +289,17 @@ fun CastRemoteOverlay(
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = Color.White
                     )
-                    Column(horizontalAlignment = Alignment.End) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (playback.durationMs > 0L) {
+                            CastEndTimeClock(
+                                positionMs = displayedMs,
+                                durationMs = playback.durationMs,
+                                playbackSpeed = playback.playbackSpeed
+                            )
+                        }
                         val rightTimeText = if (showRemainingTime && playback.durationMs > 0L) {
                             formatRemainingTime(displayedMs, playback.durationMs)
                         } else {
@@ -294,146 +313,136 @@ fun CastRemoteOverlay(
                                 .clickable(onClick = onToggleRemainingTime)
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
-                        if (playback.durationMs > 0L) {
-                            CastEndTimeClock(
-                                positionMs = displayedMs,
-                                durationMs = playback.durationMs,
-                                playbackSpeed = playback.playbackSpeed
-                            )
-                        }
                     }
                 }
 
                 // Transport controls
                 Row(
-                    modifier = Modifier.padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
                     IconButton(
                         onClick = { onSeekBy(-10_000L) },
-                        modifier = Modifier.size(56.dp)
+                        modifier = Modifier.size(if (isCompactHeight) 44.dp else 56.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FastRewind,
                             contentDescription = stringResource(R.string.player_control_rewind, 10),
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(if (isCompactHeight) 28.dp else 34.dp)
                         )
                     }
 
                     FilledIconButton(
                         onClick = onTogglePlayPause,
-                        modifier = Modifier.size(72.dp),
+                        modifier = Modifier.size(if (isCompactHeight) 56.dp else 72.dp),
                         shape = CircleShape
                     ) {
                         Icon(
                             imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.player_control_play_pause),
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(if (isCompactHeight) 32.dp else 40.dp)
                         )
                     }
 
                     IconButton(
                         onClick = { onSeekBy(10_000L) },
-                        modifier = Modifier.size(56.dp)
+                        modifier = Modifier.size(if (isCompactHeight) 44.dp else 56.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FastForward,
                             contentDescription = stringResource(R.string.player_control_forward, 10),
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(if (isCompactHeight) 28.dp else 34.dp)
                         )
                     }
                 }
             }
 
-            // Bottom volume + IsekaiCast tracks / DLNA tip
+            // Bottom action buttons + volume (always visible without scrolling!)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.8f)
-                    )
-                    var volumeValue by remember(playback.volume) {
-                        mutableFloatStateOf(playback.volume.toFloat())
-                    }
-                    Slider(
-                        value = volumeValue,
-                        onValueChange = { volumeValue = it },
-                        onValueChangeFinished = { onVolumeChange(volumeValue.toInt()) },
-                        valueRange = 0f..100f,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${volumeValue.toInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.8f),
-                        modifier = Modifier.width(40.dp)
-                    )
-                }
-
                 if (isIsekaiCast) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
-                        AssistChip(
+                        val subCount = playback.subtitleTracks.size
+                        FilledTonalButton(
                             onClick = { showSubtitleDialog = true },
-                            label = { Text(stringResource(R.string.cast_subtitles)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Color.White)
-                        )
-                        AssistChip(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (subCount > 0) {
+                                    "${stringResource(R.string.cast_subtitles)} ($subCount)"
+                                } else {
+                                    stringResource(R.string.cast_subtitles)
+                                }
+                            )
+                        }
+
+                        val audioCount = playback.audioTracks.size
+                        FilledTonalButton(
                             onClick = { showAudioDialog = true },
-                            label = { Text(stringResource(R.string.cast_audio_tracks)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Audiotrack, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Color.White)
-                        )
-                        AssistChip(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Audiotrack, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (audioCount > 0) {
+                                    "${stringResource(R.string.cast_audio_tracks)} ($audioCount)"
+                                } else {
+                                    stringResource(R.string.cast_audio_tracks)
+                                }
+                            )
+                        }
+
+                        FilledTonalButton(
                             onClick = { showDelayDialog = true },
-                            label = {
-                                Text(stringResource(R.string.cast_sub_delay_fmt, playback.subtitleDelayMs))
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Color.White)
-                        )
-                        AssistChip(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.cast_sub_delay_fmt, playback.subtitleDelayMs))
+                        }
+
+                        FilledTonalButton(
                             onClick = { showSpeedDialog = true },
-                            label = { Text("${playback.playbackSpeed}x") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Color.White)
-                        )
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("${playback.playbackSpeed}x")
+                        }
+
                         val nextScale = when (playback.videoScaleMode) {
                             "fit" -> "fill"
                             "fill" -> "original"
                             else -> "fit"
                         }
-                        AssistChip(
+                        FilledTonalButton(
                             onClick = { onScaleModeChange(nextScale) },
-                            label = { Text(playback.videoScaleMode.uppercase()) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Color.White)
-                        )
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(playback.videoScaleMode.uppercase())
+                        }
+
+                        FilledTonalButton(
+                            onClick = { showDecoderDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(decoderModeLabel(playback.decoderMode))
+                        }
                     }
                 } else {
                     Card(
@@ -445,9 +454,40 @@ fun CastRemoteOverlay(
                             text = stringResource(R.string.cast_dlna_subtitle_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.75f),
-                            modifier = Modifier.padding(12.dp)
+                            modifier = Modifier.padding(10.dp)
                         )
                     }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    var volumeValue by remember(playback.volume) {
+                        mutableFloatStateOf(playback.volume.toFloat())
+                    }
+                    Slider(
+                        value = volumeValue,
+                        onValueChange = { volumeValue = it },
+                        onValueChangeFinished = { onVolumeChange(volumeValue.toInt()) },
+                        valueRange = 0f..100f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                    )
+                    Text(
+                        text = "${volumeValue.toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.width(40.dp)
+                    )
                 }
             }
         }
@@ -458,6 +498,7 @@ fun CastRemoteOverlay(
             title = stringResource(R.string.cast_subtitles),
             tracks = playback.subtitleTracks,
             includeOffOption = true,
+            emptyHint = stringResource(R.string.cast_no_subtitles_hint),
             onSelect = { id ->
                 onSelectTrack(TrackType.Subtitle, id)
                 showSubtitleDialog = false
@@ -534,7 +575,7 @@ fun CastRemoteOverlay(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "${currentDelay} ms",
+                        text = "$currentDelay ms",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -552,6 +593,59 @@ fun CastRemoteOverlay(
                 }
             }
         )
+    }
+
+    if (showDecoderDialog) {
+        val modes = listOf(
+            "auto" to stringResource(R.string.cast_decoder_auto),
+            "copy" to stringResource(R.string.cast_decoder_copy),
+            "sw" to stringResource(R.string.cast_decoder_sw),
+            "vulkan" to stringResource(R.string.cast_decoder_vulkan)
+        )
+        AlertDialog(
+            onDismissRequest = { showDecoderDialog = false },
+            title = { Text(stringResource(R.string.cast_decoder_mode)) },
+            text = {
+                Column {
+                    modes.forEach { (key, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onDecoderModeChange(key)
+                                    showDecoderDialog = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = playback.decoderMode == key,
+                                onClick = {
+                                    onDecoderModeChange(key)
+                                    showDecoderDialog = false
+                                }
+                            )
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDecoderDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun decoderModeLabel(mode: String): String {
+    return when (mode) {
+        "copy" -> stringResource(R.string.cast_decoder_copy)
+        "sw" -> stringResource(R.string.cast_decoder_sw)
+        "vulkan" -> stringResource(R.string.cast_decoder_vulkan)
+        else -> stringResource(R.string.cast_decoder_auto)
     }
 }
 
@@ -587,6 +681,7 @@ private fun TrackPickerDialog(
     title: String,
     tracks: List<CastTrackInfo>,
     includeOffOption: Boolean,
+    emptyHint: String? = null,
     onSelect: (Int) -> Unit,
     extraActionText: String? = null,
     onExtraAction: (() -> Unit)? = null,
@@ -596,37 +691,47 @@ private fun TrackPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                if (includeOffOption) {
-                    val noneSelected = tracks.none { it.selected }
-                    item {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (tracks.isEmpty() && !emptyHint.isNullOrBlank()) {
+                    Text(
+                        text = emptyHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                    if (includeOffOption) {
+                        val noneSelected = tracks.none { it.selected }
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(-1) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = noneSelected, onClick = { onSelect(-1) })
+                                Text(stringResource(R.string.cast_track_off))
+                            }
+                        }
+                    }
+                    items(tracks, key = { "${it.type}_${it.id}" }) { track ->
+                        val label = buildString {
+                            append(track.title.ifBlank { "Track ${track.id}" })
+                            if (!track.language.isNullOrBlank()) append(" (${track.language})")
+                            if (track.external) append(" [External]")
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelect(-1) }
+                                .clickable { onSelect(track.id) }
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = noneSelected, onClick = { onSelect(-1) })
-                            Text(stringResource(R.string.cast_track_off))
+                            RadioButton(selected = track.selected, onClick = { onSelect(track.id) })
+                            Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                }
-                items(tracks, key = { "${it.type}_${it.id}" }) { track ->
-                    val label = buildString {
-                        append(track.title.ifBlank { "Track ${track.id}" })
-                        if (!track.language.isNullOrBlank()) append(" (${track.language})")
-                        if (track.external) append(" [External]")
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(track.id) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = track.selected, onClick = { onSelect(track.id) })
-                        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

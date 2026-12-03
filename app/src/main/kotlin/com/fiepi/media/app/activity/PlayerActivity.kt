@@ -35,12 +35,14 @@ import androidx.activity.compose.setContent
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.fiepi.media.app.activity.delegate.PlayerLifecycleDelegate
+import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.service.PlaybackService
 import com.fiepi.media.app.ui.app.Player
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerIntent
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerViewModel
 import com.fiepi.media.domain.utils.FileUtils
 import com.fiepi.media.player.input.PlayerKeyHandler
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class PlayerActivity : ComponentActivity() {
@@ -87,9 +89,16 @@ class PlayerActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             }
         }
+
+        fun newResumeCastIntent(context: Context): Intent {
+            return Intent(context, PlayerActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+        }
     }
 
     private val viewModel: PlayerViewModel by viewModel()
+    private val castSessionManager: CastSessionManager by inject()
 
     // Unified lifecycle delegate for handling Picture-in-Picture controls, background playback, and service lifecycle
     private val lifecycleDelegate by lazy {
@@ -197,12 +206,22 @@ class PlayerActivity : ComponentActivity() {
 
         when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> {
-                viewModel.sendIntent(PlayerIntent.AdjustVolume(true))
+                val castState = castSessionManager.uiState.value
+                if (castState.activeDevice != null) {
+                    castSessionManager.setVolume(castState.playbackState.volume + 5)
+                } else {
+                    viewModel.sendIntent(PlayerIntent.AdjustVolume(true))
+                }
                 return true
             }
 
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                viewModel.sendIntent(PlayerIntent.AdjustVolume(false))
+                val castState = castSessionManager.uiState.value
+                if (castState.activeDevice != null) {
+                    castSessionManager.setVolume(castState.playbackState.volume - 5)
+                } else {
+                    viewModel.sendIntent(PlayerIntent.AdjustVolume(false))
+                }
                 return true
             }
         }

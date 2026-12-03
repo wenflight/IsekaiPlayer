@@ -236,7 +236,7 @@ Java_com_fiepi_mpv_MpvLib_attachSurface(JNIEnv *env, jobject obj, jobject surfac
     if (ctx->g_surface) env->DeleteGlobalRef(ctx->g_surface);
     // 持有 Surface 的全局引用，防止其被 GC 回收
     ctx->g_surface = env->NewGlobalRef(surface);
-    auto wid = (int64_t) (intptr_t) ctx->g_surface;
+    auto wid = static_cast<int64_t>(reinterpret_cast<uintptr_t>(ctx->g_surface));
     // 将对象指针地址作为 "wid" 传递给内核，mpv 的 Android 后端会自动处理
     mpv_set_option(ctx->getHandle(), "wid", MPV_FORMAT_INT64, &wid);
 }

@@ -5,4 +5,22 @@
     <string name="standby_subtitle">请在手机端 IsekaiPlayer 点击右上角投屏按钮选择本设备</string>
     <string name="standby_ip_unavailable">未检测到局域网 IP，请检查电视 Wi-Fi 或网线连接</string>
     <string name="standby_tips">支持 MKV 内封 ASS/PGS 特效字幕、外挂字幕及 SMB 字幕原画直投</string>
+    <string name="ctrl_rewind">-10秒</string>
+    <string name="ctrl_play">播放</string>
+    <string name="ctrl_pause">暂停</string>
+    <string name="ctrl_forward">+10秒</string>
+    <string name="ctrl_subtitles">字幕</string>
+    <string name="ctrl_audio">音轨</string>
+    <string name="ctrl_decoder">解码</string>
+    <string name="ctrl_stop">退出</string>
+    <string name="ctrl_ends_at">结束于 %s</string>
+    <string name="ctrl_track_off">关闭字幕</string>
+    <string name="ctrl_no_audio_tracks">暂无可选音轨</string>
+    <string name="ctrl_no_sub_tracks">暂无字幕轨</string>
+    <string name="decoder_title">选择解码渲染模式（黑屏时可切换）</string>
+    <string name="decoder_auto">硬解直通（推荐）</string>
+    <string name="decoder_copy">硬解拷贝（兼容）</string>
+    <string name="decoder_sw">软件解码（保底）</string>
+    <string name="decoder_vulkan">Vulkan（实验）</string>
+    <string name="standby_decoder_fmt">解码模式：%s（按确定键切换）</string>
 </resources>

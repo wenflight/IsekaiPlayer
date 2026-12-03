@@ -69,6 +69,14 @@ class MpvController(
      */
     fun getEvents(): Flow<MpvEventData> = _events.asSharedFlow()
 
+    fun addLogObserver(observer: MpvLib.LogObserver) {
+        mpvLib.addLogObserver(observer)
+    }
+
+    fun removeLogObserver(observer: MpvLib.LogObserver) {
+        mpvLib.removeLogObserver(observer)
+    }
+
     // Indicates whether the engine is fully ready to receive loadfile commands
     private val _isReady = MutableStateFlow(false)
     val isReady = _isReady.asStateFlow()
@@ -78,6 +86,7 @@ class MpvController(
 
     // Caches Surface received from the UI layer
     private var pendingSurface: Surface? = null
+    private var pendingSurfaceSize: Pair<Int, Int>? = null
 
     /**
      * Lifecycle lock protecting critical operations like initialize and destroy.
@@ -479,6 +488,9 @@ class MpvController(
     suspend fun setSurfaceSize(width: Int, height: Int) = withContext(Dispatchers.Default) {
         lifecycleLock.withLock {
             if (isDestroyed.get()) return@withContext
+            if (width > 0 && height > 0) {
+                pendingSurfaceSize = width to height
+            }
             if (isInitialized.get()) {
                 mpvLib.setPropertyString("android-surface-size", "${width}x$height")
             }
@@ -494,6 +506,12 @@ class MpvController(
 
         // Attach new Android Surface
         mpvLib.attachSurface(surface)
+
+        pendingSurfaceSize?.let { (w, h) ->
+            if (w > 0 && h > 0) {
+                mpvLib.setPropertyString("android-surface-size", "${w}x$h")
+            }
+        }
 
         // Self-healing: re-enable video track.
         // Set vid=auto to force decoder to connect to renderer.
@@ -561,10 +579,12 @@ class MpvController(
 
                 _isReady.value = false
                 pendingSurface = null
+                pendingSurfaceSize = null
             } else {
                 logD("destroy: not initialized, but marked as destroyed")
                 _isReady.value = false
                 pendingSurface = null
+                pendingSurfaceSize = null
             }
         }
     }

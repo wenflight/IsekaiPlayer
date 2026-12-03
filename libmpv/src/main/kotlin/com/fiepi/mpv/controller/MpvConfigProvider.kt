@@ -87,7 +87,7 @@ class MpvConfigProvider(private val context: Context) {
         //options["tscale"] = "oversample"
 
         // 开启动态 HDR 峰值检测，计算逐帧亮度直方图，防止暗部被过度压缩
-        options["hdr-compute-peak"] = "auto"
+        options["hdr-compute-peak"] = if (runtimeConfig.decoder.hdrPassthrough) "auto" else "no"
 
         // Threads, hardware decoding base bits, and audio role settings
         options["vd-lavc-dr"] = "auto"

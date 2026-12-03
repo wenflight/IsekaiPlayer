@@ -318,6 +318,13 @@
     <string name="cast_error_no_media">No hay ningún video activo</string>
     <string name="cast_error_no_lan">IP de red local no disponible. Verifica el Wi-Fi.</string>
     <string name="cast_error_connect_failed">Error al conectar con el receptor</string>
+    <string name="cast_return_to_remote">Toca para volver al control de transmisión</string>
+    <string name="cast_decoder_mode">Decodificador</string>
+    <string name="cast_decoder_auto">HW Directo (Rec.)</string>
+    <string name="cast_decoder_copy">HW Copia</string>
+    <string name="cast_decoder_sw">Software</string>
+    <string name="cast_decoder_vulkan">Vulkan</string>
+    <string name="cast_no_subtitles_hint">No hay subtítulos integrados. Puedes cargar un subtítulo local abajo.</string>
     <string name="player_osd_none">Desactivado</string>
     <string name="player_osd_stats_header_title">Información</string>
     <string name="player_osd_stats_general">Estadísticas generales (P1)</string>
