@@ -280,6 +280,9 @@
     <string name="player_control_adjust_temporary">Temporary adjustment</string>
     <string name="player_audio_delay">Audio delay</string>
     <string name="player_subtitle_delay">Subtitle delay</string>
+    <string name="player_subtitle_position">Subtitle position</string>
+    <string name="player_subtitle_position_hint">Swipe up or down on screen to move subtitles</string>
+    <string name="player_subtitle_position_reset">Reset</string>
     <string name="settings_player_playback_speed_summary">Adjust the default playback speed for all videos</string>
     <string name="player_control_screenshot">Screenshot</string>
     <string name="player_control_frame_step_forward">Next frame</string>

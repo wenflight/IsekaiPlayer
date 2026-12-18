@@ -22,7 +22,9 @@ import android.graphics.Typeface
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -61,6 +63,7 @@ fun ExoSubtitleOverlay(
     modifier: Modifier = Modifier,
     text: String?,
     options: ExoSubtitleOptions = ExoSubtitleOptions(),
+    verticalOffsetPercent: Int = 0,
 ) {
     val parsedTextColor = try {
         Color(options.textColorHex.toColorInt())
@@ -113,12 +116,14 @@ fun ExoSubtitleOverlay(
 
     if (text.isNullOrBlank()) return
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(bottom = options.bottomPaddingDp.dp, start = 24.dp, end = 24.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
+        val clampedPercent = verticalOffsetPercent.coerceIn(-10, 100)
+        val verticalOffsetDp = -(maxHeight * (clampedPercent / 100f))
         OutlineText(
             text = text,
             style = TextStyle(
@@ -131,6 +136,7 @@ fun ExoSubtitleOverlay(
             outlineColor = parsedOutlineColor,
             outlineWidth = options.outlineWidthDp.coerceAtLeast(0).dp,
             modifier = Modifier
+                .offset(y = verticalOffsetDp)
                 .background(
                     color = parsedBgColor,
                     shape = RoundedCornerShape(8.dp)

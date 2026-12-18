@@ -28,7 +28,8 @@ data class ExternalSubtitle(
     val url: String,
     val language: String? = null,
     val extension: String? = extractExtension(url),
-    val mimeType: String? = resolveMimeType(extension ?: extractExtension(url))
+    val mimeType: String? = resolveMimeType(extension ?: extractExtension(url)),
+    val title: String? = null
 ) {
     companion object {
         fun extractExtension(url: String): String? = FileUtils.extractExtension(url)

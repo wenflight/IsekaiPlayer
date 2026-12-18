@@ -46,8 +46,10 @@ interface PlayerEngine {
     fun setMute(muted: Boolean)
     fun setSpeed(speed: Double)
     fun setUserAgent(userAgent: String?)
+    fun setHttpHeaders(headers: Map<String, String>) {}
     fun setAudioDelay(delayMs: Long)
     fun setSubtitleDelay(delayMs: Long)
+    fun setSubtitlePosition(position: Int) {}
     fun setPreferredAudioLanguages(languages: List<String>)
     fun setPreferredSubtitleLanguages(languages: List<String>)
     fun setSubtitleFallback(enabled: Boolean)

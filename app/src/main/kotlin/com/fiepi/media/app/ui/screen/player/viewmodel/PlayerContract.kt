@@ -23,6 +23,7 @@ import com.fiepi.media.domain.model.preferences.ExoSubtitleOptions
 import com.fiepi.media.domain.model.preferences.PlaybackOptions
 import com.fiepi.media.domain.model.preferences.PlayerUiOptions
 import com.fiepi.media.domain.model.preferences.VideoScaleMode
+import com.fiepi.media.domain.player.model.ExternalSubtitle
 import com.fiepi.media.domain.player.model.MediaPlaybackState
 import com.fiepi.media.domain.player.model.TrackType
 import com.fiepi.media.player.model.PlayerSurfaceEvent
@@ -35,8 +36,15 @@ data class PlayerState(
     val ui: UIState = UIState(),
     val uiOptions: PlayerUiOptions = PlayerUiOptions(),
     val playbackOptions: PlaybackOptions = PlaybackOptions(),
-    val exoSubtitleOptions: ExoSubtitleOptions = ExoSubtitleOptions()
+    val exoSubtitleOptions: ExoSubtitleOptions = ExoSubtitleOptions(),
+    val persistedSubtitlePosition: Int = 0
 ) {
+    /**
+     * Active vertical subtitle position percentage (-10..100).
+     */
+    val effectiveSubtitlePosition: Int
+        get() = ui.subtitlePositionOverride ?: persistedSubtitlePosition
+
     /**
      * Precise millisecond position for UI progress bar display
      */
@@ -63,7 +71,8 @@ data class UIState(
     val controlMode: PlayerControlMode = PlayerControlMode.Normal,
     val isOsdVisible: Boolean = false,
     val currentOsdPage: Int = 1,
-    val isEnteringBackgroundAudioManually: Boolean = false
+    val isEnteringBackgroundAudioManually: Boolean = false,
+    val subtitlePositionOverride: Int? = null
 )
 
 enum class QuickBarMode {
@@ -75,7 +84,7 @@ enum class PlayerDrawerType {
 }
 
 enum class PlayerControlMode {
-    Normal, Screenshot, PlaybackSpeed, AudioDelay, SubtitleDelay
+    Normal, Screenshot, PlaybackSpeed, AudioDelay, SubtitleDelay, SubtitlePosition
 }
 
 sealed class PlayerNotification {
@@ -102,7 +111,14 @@ sealed interface PlayerIntent {
     data class PlayAtIndex(val index: Int) : PlayerIntent
 
     // Called by external apps to play single video
-    data class LoadVideo(val uri: Uri, val title: String = "") : PlayerIntent
+    data class LoadVideo(
+        val uri: Uri,
+        val title: String = "",
+        val startPositionMs: Long? = null,
+        val subtitles: List<ExternalSubtitle> = emptyList(),
+        val headers: Map<String, String> = emptyMap(),
+        val disableLoopOnEnd: Boolean = false
+    ) : PlayerIntent
     data class HandleSurfaceEvent(val event: PlayerSurfaceEvent) : PlayerIntent
     object EnterBackground : PlayerIntent
 
@@ -124,6 +140,7 @@ sealed interface PlayerIntent {
     data class SeekBy(val offsetMs: Long) : PlayerIntent
     data class SetAudioDelay(val delayMs: Long, val persist: Boolean = false) : PlayerIntent
     data class SetSubtitleDelay(val delayMs: Long) : PlayerIntent
+    data class SetSubtitlePosition(val position: Int, val persist: Boolean = false) : PlayerIntent
     data class SelectTrack(val type: TrackType, val id: Int) : PlayerIntent
     data class AddSubtitle(val uri: Uri) : PlayerIntent
 

@@ -95,6 +95,7 @@ internal class PlayerHistoryTracker(
 
         val currentVideo = video ?: state.playlist.getOrNull(state.currentIndex) ?: return
         val currentSource = targetSource ?: source ?: return
+        if (currentSource.type == SourceType.External) return
         val position = if (forceReset) 0L else state.currentPosition
         val duration = state.duration
 

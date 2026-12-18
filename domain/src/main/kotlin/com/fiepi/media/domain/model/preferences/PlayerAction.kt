@@ -50,6 +50,9 @@ enum class PlayerAction(val value: String) {
     @SerialName("subtitle_delay")
     SubtitleDelay("subtitle_delay"),
 
+    @SerialName("subtitle_position")
+    SubtitlePosition("subtitle_position"),
+
     @SerialName("osd")
     Osd("osd"),
 

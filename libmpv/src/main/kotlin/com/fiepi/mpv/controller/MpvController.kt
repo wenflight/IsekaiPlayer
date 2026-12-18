@@ -387,14 +387,35 @@ class MpvController(
         }
     }
 
-    suspend fun addSubtitle(url: String, lang: String? = null) = withContext(Dispatchers.Default) {
+    suspend fun addSubtitle(url: String, lang: String? = null, title: String? = null) = withContext(Dispatchers.Default) {
         lifecycleLock.withLock {
             if (isInitialized.get()) {
-                if (lang != null) {
-                    mpvLib.command("sub-add", url, "auto", "", lang)
+                if (!lang.isNullOrBlank() || !title.isNullOrBlank()) {
+                    mpvLib.command("sub-add", url, "auto", title.orEmpty(), lang.orEmpty())
                 } else {
                     mpvLib.command("sub-add", url, "auto")
                 }
+            }
+        }
+    }
+
+    suspend fun setSubtitlePosition(subPos: Int) = withContext(Dispatchers.Default) {
+        lifecycleLock.withLock {
+            if (isInitialized.get()) {
+                val value = subPos.toString()
+                mpvLib.setPropertyString("sub-pos", value)
+                appliedRuntimeOptions["sub-pos"] = value
+            }
+        }
+    }
+
+    suspend fun setHttpHeaders(headers: Map<String, String>) = withContext(Dispatchers.Default) {
+        lifecycleLock.withLock {
+            if (isInitialized.get()) {
+                val value = headers.entries
+                    .filter { it.key.isNotBlank() && it.value.isNotBlank() }
+                    .joinToString(",") { "${it.key}: ${it.value}" }
+                mpvLib.setPropertyString("http-header-fields", value)
             }
         }
     }

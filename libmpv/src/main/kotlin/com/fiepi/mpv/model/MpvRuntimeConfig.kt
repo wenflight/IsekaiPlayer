@@ -110,6 +110,8 @@ data class MpvSubtitleConfig(
     val subFontsDir: String = "",
     // Subtitle bottom margin (sub-margin-y)
     val bottomMargin: Int = 12,
+    // Subtitle vertical position (sub-pos, 0..110 where 100 is default bottom)
+    val subPos: Int = 100,
     // ASS subtitle style override mode: scale, no, force, strip
     val subAssOverride: String = "scale",
     // Blend subtitles mode: yes, video, no

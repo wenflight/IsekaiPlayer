@@ -63,8 +63,15 @@
         <activity
             android:name=".activity.PlayerActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|fontScale|layoutDirection|locale"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true" />
+
+        <activity
+            android:name=".activity.ExternalPlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|fontScale|layoutDirection|locale"
+            android:exported="true"
+            android:launchMode="standard"
             android:supportsPictureInPicture="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

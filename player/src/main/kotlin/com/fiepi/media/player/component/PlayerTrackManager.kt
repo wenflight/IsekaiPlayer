@@ -125,7 +125,7 @@ internal class PlayerTrackManager(
         currentSource: MediaSource?,
         playerScope: CoroutineScope
     ) {
-        if (currentSource is MediaSource.Remote || currentSource == null) {
+        if (currentSource is MediaSource.Remote || currentSource is MediaSource.External || currentSource == null) {
             // [EXTERNAL SUBTITLE AUTO-ACTIVATION LOGIC]
             val currentExternalCount = tracks.count { it.isExternal }
             val shouldTriggerAuto = !autoSubtitleSelectionDone &&
@@ -227,7 +227,7 @@ internal class PlayerTrackManager(
         val engineType = getEngineType()
 
         val subsToLoad =
-            if (engineType == PlayerEngineType.EXO_PLAYER || source is MediaSource.Remote) {
+            if (engineType == PlayerEngineType.EXO_PLAYER || source is MediaSource.Remote || source is MediaSource.External) {
                 video.externalSubtitles
             } else {
                 // MPV auto-detects local same-directory file:// subs. Active load only manual SAF content:// subs.
@@ -244,7 +244,8 @@ internal class PlayerTrackManager(
                     language = sub.language,
                     extension = sub.extension ?: ExternalSubtitle.extractExtension(sub.path)
                     ?: ExternalSubtitle.extractExtension(sub.name),
-                    mimeType = sub.mimeType ?: ExternalSubtitle.resolveMimeType(sub.extension)
+                    mimeType = sub.mimeType ?: ExternalSubtitle.resolveMimeType(sub.extension),
+                    title = sub.name.takeIf { it.isNotBlank() }
                 )
             }
             onAddSubtitlesToEngine(subs)

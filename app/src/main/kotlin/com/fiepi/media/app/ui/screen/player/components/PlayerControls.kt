@@ -21,6 +21,7 @@ package com.fiepi.media.app.ui.screen.player.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -32,10 +33,19 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerControlMode
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerDrawerType
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerIntent
@@ -160,6 +170,58 @@ fun PlayerControls(
                 state = state,
                 onIntent = onIntent,
                 modifier = Modifier.windowInsetsPadding(nonSystemBarsInsets.only(WindowInsetsSides.Bottom))
+            )
+        }
+
+        // 2.6 Subtitle Vertical Position Drag Layer & Top Action Bar (MX Player style)
+        var isSubtitlePositionTemporary by remember { mutableStateOf(true) }
+        if (state.ui.controlMode == PlayerControlMode.SubtitlePosition) {
+            var dragContainerHeight by remember { mutableIntStateOf(0) }
+            val currentSubtitlePosition by rememberUpdatedState(state.effectiveSubtitlePosition)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { dragContainerHeight = it.height }
+                    .pointerInput(dragContainerHeight, isSubtitlePositionTemporary) {
+                        if (dragContainerHeight <= 0) return@pointerInput
+                        var totalDragY = 0f
+                        var anchorPosition = currentSubtitlePosition
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                totalDragY = 0f
+                                anchorPosition = currentSubtitlePosition
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDragY += dragAmount
+                                val sweepPx = (dragContainerHeight * 0.65f).coerceAtLeast(1f)
+                                val deltaPercent = (-totalDragY / sweepPx * 100f).roundToInt()
+                                val targetPosition = (anchorPosition + deltaPercent).coerceIn(-10, 100)
+                                onIntent(
+                                    PlayerIntent.SetSubtitlePosition(
+                                        position = targetPosition,
+                                        persist = !isSubtitlePositionTemporary
+                                    )
+                                )
+                            }
+                        )
+                    }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = state.ui.controlMode == PlayerControlMode.SubtitlePosition,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            SubtitlePositionActionBar(
+                state = state,
+                isTemporary = isSubtitlePositionTemporary,
+                onTemporaryChange = { isSubtitlePositionTemporary = it },
+                onIntent = onIntent,
+                modifier = Modifier.windowInsetsPadding(nonSystemBarsInsets.only(WindowInsetsSides.Top))
             )
         }
 

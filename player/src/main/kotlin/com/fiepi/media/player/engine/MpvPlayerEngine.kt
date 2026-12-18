@@ -175,6 +175,7 @@ class MpvPlayerEngine(
 
     private val mpvConfig = MutableStateFlow<MpvConfig?>(null)
     private var customUserAgent: String? = null
+    private var customHttpHeaders: Map<String, String> = emptyMap()
     private var lastSurface: Any? = null
     private var lastAppliedOsdVisible: Boolean? = null
     private var lastAppliedOsdPage: Int? = null
@@ -295,6 +296,7 @@ class MpvPlayerEngine(
         _events.tryEmit(EngineEvent.SubtitleTextUpdated(null))
 
         // Dispatch load command
+        mpvController.setHttpHeaders(customHttpHeaders)
         mpvController.playFile(url, startPositionMs)
     }
 
@@ -327,6 +329,11 @@ class MpvPlayerEngine(
         applyUserAgent()
     }
 
+    override fun setHttpHeaders(headers: Map<String, String>) = withEngine {
+        customHttpHeaders = headers
+        mpvController.setHttpHeaders(headers)
+    }
+
     private suspend fun applyUserAgent() {
         val defaultUa =
             mpvConfig.value?.runtime?.cache?.userAgent?.ifBlank { AppConstants.DEFAULT_USER_AGENT }
@@ -341,6 +348,11 @@ class MpvPlayerEngine(
 
     override fun setSubtitleDelay(delayMs: Long) = withEngine {
         mpvController.setPropertyString("sub-delay", (delayMs / 1000.0).toString())
+    }
+
+    override fun setSubtitlePosition(position: Int) = withEngine {
+        val subPos = (100 - position).coerceIn(0, 110)
+        mpvController.setSubtitlePosition(subPos)
     }
 
     override fun setPreferredAudioLanguages(languages: List<String>) = withEngine {
@@ -378,12 +390,12 @@ class MpvPlayerEngine(
     }
 
     override fun addSubtitle(subtitle: ExternalSubtitle) = withEngine {
-        mpvController.addSubtitle(subtitle.url, subtitle.language)
+        mpvController.addSubtitle(subtitle.url, subtitle.language, subtitle.title)
     }
 
     override fun addSubtitles(subtitles: List<ExternalSubtitle>) = withEngine {
         subtitles.forEach { sub ->
-            mpvController.addSubtitle(sub.url, sub.language)
+            mpvController.addSubtitle(sub.url, sub.language, sub.title)
         }
     }
 

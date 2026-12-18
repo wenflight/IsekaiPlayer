@@ -280,6 +280,9 @@
     <string name="player_control_adjust_temporary">临时调节</string>
     <string name="player_audio_delay">音频延迟</string>
     <string name="player_subtitle_delay">字幕延迟</string>
+    <string name="player_subtitle_position">字幕位置</string>
+    <string name="player_subtitle_position_hint">上下滑动画面也可直接拖动字幕位置</string>
+    <string name="player_subtitle_position_reset">重置</string>
     <string name="settings_player_playback_speed_summary">调整所有视频的默认播放倍速</string>
     <string name="player_control_screenshot">截图</string>
     <string name="player_control_frame_step_forward">后一帧</string>

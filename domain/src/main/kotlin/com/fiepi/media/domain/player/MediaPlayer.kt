@@ -44,6 +44,18 @@ interface MediaPlayer {
     // Play external (e.g., from file descriptor)
     fun load(url: String)
 
+    // Play external stream/file with optional metadata, start position, subtitles, and headers
+    fun loadExternal(
+        url: String,
+        title: String? = null,
+        startPositionMs: Long? = null,
+        externalSubtitles: List<ExternalSubtitle> = emptyList(),
+        headers: Map<String, String> = emptyMap(),
+        disableLoopOnEnd: Boolean = false
+    ) {
+        load(url)
+    }
+
     // Called within app
     fun load(video: MediaFile.Video, source: MediaSource)
 
@@ -74,6 +86,7 @@ interface MediaPlayer {
     fun setPlaybackRate(speed: Float)
     fun setAudioDelay(delayMs: Long)
     fun setSubtitleDelay(delayMs: Long)
+    fun setSubtitlePosition(position: Int) {}
 
     // Track selection
     fun selectTrack(type: TrackType, id: Int)

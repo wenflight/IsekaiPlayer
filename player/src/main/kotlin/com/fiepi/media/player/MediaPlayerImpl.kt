@@ -107,6 +107,12 @@ class MediaPlayerImpl(
     @Volatile
     private var overrideResumePositionMs: Long? = null
 
+    @Volatile
+    private var disableLoopForCurrentSession = false
+
+    @Volatile
+    private var currentCustomHeaders: Map<String, String> = emptyMap()
+
     private val engineManager: PlayerEngineManager = PlayerEngineManager(
         playerScope = playerScope,
         engineFactory = engineFactory,
@@ -506,21 +512,55 @@ class MediaPlayerImpl(
     // --- Public API Implementations ---
 
     override fun load(url: String) {
+        loadExternal(url = url)
+    }
+
+    override fun loadExternal(
+        url: String,
+        title: String?,
+        startPositionMs: Long?,
+        externalSubtitles: List<ExternalSubtitle>,
+        headers: Map<String, String>,
+        disableLoopOnEnd: Boolean
+    ) {
         // Save current video progress
         historyTracker.triggerHistorySave(playerScope)
 
-        val rawName = FileUtils.extractNameWithoutExtension(url)
-        val decodedName = FileUtils.decodeUrl(rawName).ifBlank { rawName }
+        val effectiveTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: run {
+            val rawName = FileUtils.extractNameWithoutExtension(url)
+            FileUtils.decodeUrl(rawName).ifBlank { rawName }
+        }
+
+        val subtitleFiles = externalSubtitles.map { sub ->
+            MediaFile.Subtitle(
+                path = sub.url,
+                name = sub.title?.takeIf { it.isNotBlank() } ?: FileUtils.extractFileName(sub.url),
+                sourceType = SourceType.External,
+                language = sub.language,
+                extension = sub.extension,
+                mimeType = sub.mimeType
+            )
+        }
+
+        val filteredHeaders = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
 
         val video = MediaFile.Video(
             path = url,
-            name = decodedName,
+            name = effectiveTitle,
             sourceType = SourceType.External,
             id = url,
             extension = FileUtils.extractExtension(url),
-            externalSubtitles = emptyList()
+            externalSubtitles = subtitleFiles,
+            extraHeaders = headers
         )
-        setPlaylist(listOf(video), 0, MediaSource.External())
+        overrideResumePositionMs = startPositionMs?.coerceAtLeast(0L)
+        setPlaylistInternal(
+            playlist = listOf(video),
+            initialIndex = 0,
+            source = MediaSource.External(),
+            disableLoopOnEnd = disableLoopOnEnd,
+            customHeaders = filteredHeaders
+        )
     }
 
     override fun load(video: MediaFile.Video, source: MediaSource) {
@@ -532,11 +572,29 @@ class MediaPlayerImpl(
         initialIndex: Int,
         source: MediaSource
     ) {
+        setPlaylistInternal(
+            playlist = playlist,
+            initialIndex = initialIndex,
+            source = source,
+            disableLoopOnEnd = false,
+            customHeaders = emptyMap()
+        )
+    }
+
+    private fun setPlaylistInternal(
+        playlist: List<MediaFile.Video>,
+        initialIndex: Int,
+        source: MediaSource,
+        disableLoopOnEnd: Boolean,
+        customHeaders: Map<String, String>
+    ) {
         // Before changing playlist, save progress of previous video (if present)
         historyTracker.triggerHistorySave(playerScope)
 
         activePlaylistId = null
         currentSource = source
+        disableLoopForCurrentSession = disableLoopOnEnd
+        currentCustomHeaders = customHeaders
         _state.update {
             it.copy(
                 playlist = playlist,
@@ -557,6 +615,8 @@ class MediaPlayerImpl(
         initialIndex: Int
     ) {
         historyTracker.triggerHistorySave(playerScope)
+        disableLoopForCurrentSession = false
+        currentCustomHeaders = emptyMap()
 
         playerScope.launch {
             activePlaylistId = playlistId
@@ -726,8 +786,9 @@ class MediaPlayerImpl(
             // Initialize track tracking variables for this playback session
             trackManager.resetForNewVideo(expectedSubtitlesCount = video.externalSubtitles.size)
 
-            // Apply custom User-Agent if specified by media file metadata
+            // Apply custom User-Agent and HTTP headers if specified
             engineManager.setUserAgent(video.userAgent)
+            engineManager.setHttpHeaders(currentCustomHeaders)
 
             if (suppressLocalAutoPlay) {
                 engine.pause()
@@ -909,6 +970,10 @@ class MediaPlayerImpl(
         engineManager.setSubtitleDelay(delayMs)
     }
 
+    override fun setSubtitlePosition(position: Int) {
+        engineManager.setSubtitlePosition(position.coerceIn(-10, 100))
+    }
+
     override fun selectTrack(type: TrackType, id: Int) {
         trackManager.selectTrack(type, id)
     }
@@ -1005,6 +1070,8 @@ class MediaPlayerImpl(
         streamServer.stop()
 
         currentSource = null
+        disableLoopForCurrentSession = false
+        currentCustomHeaders = emptyMap()
         loadJob?.cancel()
 
         engineManager.releaseEngine { engineToRelease ->
@@ -1059,33 +1126,35 @@ class MediaPlayerImpl(
             }
 
             // Handle loop mode
-            when (playbackOptions.loopMode) {
-                LoopMode.RepeatCurrent -> {
-                    performInternalSeek(0)
-                    play()
-                }
-
-                LoopMode.Sequential -> {
-                    val nextIndex = _state.value.currentIndex + 1
-                    if (nextIndex < _state.value.playlist.size) {
-                        playNext()
+            if (!disableLoopForCurrentSession) {
+                when (playbackOptions.loopMode) {
+                    LoopMode.RepeatCurrent -> {
+                        performInternalSeek(0)
+                        play()
                     }
-                }
 
-                LoopMode.Shuffle -> {
-                    playlistManager.updateShuffleQueueIfNeeded(
-                        _state.value.playlist.size,
-                        _state.value.currentIndex
-                    )
-                    if (playlistManager.shufflePointer + 1 < playlistManager.shuffledIndices.size) {
-                        playNext()
+                    LoopMode.Sequential -> {
+                        val nextIndex = _state.value.currentIndex + 1
+                        if (nextIndex < _state.value.playlist.size) {
+                            playNext()
+                        }
                     }
+
+                    LoopMode.Shuffle -> {
+                        playlistManager.updateShuffleQueueIfNeeded(
+                            _state.value.playlist.size,
+                            _state.value.currentIndex
+                        )
+                        if (playlistManager.shufflePointer + 1 < playlistManager.shuffledIndices.size) {
+                            playNext()
+                        }
+                    }
+
+                    LoopMode.RepeatList,
+                    LoopMode.ShuffleRepeat -> playNext()
+
+                    else -> {}
                 }
-
-                LoopMode.RepeatList,
-                LoopMode.ShuffleRepeat -> playNext()
-
-                else -> {}
             }
         }
     }

@@ -100,6 +100,7 @@ class GetMpvRuntimeConfigUseCase(
                 subFont = mpvSub.subFont,
                 subFontsDir = mpvSub.subFontsDir,
                 bottomMargin = mpvSub.bottomMargin,
+                subPos = (100 - subtitle.subtitleVerticalPosition).coerceIn(0, 110),
                 subAssOverride = mpvSub.subAssOverride,
                 blendSubtitles = "yes",
                 subsFallback = subtitle.subtitleFallback,

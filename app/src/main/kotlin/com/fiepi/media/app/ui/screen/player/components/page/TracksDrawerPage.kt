@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.twotone.Add
 import androidx.compose.material.icons.twotone.Audiotrack
@@ -182,24 +183,40 @@ private fun LazyListScope.trackDrawerContent(
         onSelect = { onIntent(PlayerIntent.SelectTrack(TrackType.Subtitle, it)) },
         noneText = noneText,
         allowDisable = true,
-        trailingAction = if (state.playback.capabilities.supportsSubtitleDelay) {
-            {
+        trailingAction = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(
                     onClick = {
-                        onIntent(PlayerIntent.SetControlMode(PlayerControlMode.SubtitleDelay))
+                        onIntent(PlayerIntent.SetControlMode(PlayerControlMode.SubtitlePosition))
                         onClose()
                     },
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Timer,
-                        contentDescription = stringResource(R.string.player_subtitle_delay),
+                        imageVector = Icons.Outlined.SwapVert,
+                        contentDescription = stringResource(R.string.player_subtitle_position),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
+                if (state.playback.capabilities.supportsSubtitleDelay) {
+                    IconButton(
+                        onClick = {
+                            onIntent(PlayerIntent.SetControlMode(PlayerControlMode.SubtitleDelay))
+                            onClose()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Timer,
+                            contentDescription = stringResource(R.string.player_subtitle_delay),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
-        } else null,
+        },
         onAddSubtitle = onAddSubtitle
     )
 }

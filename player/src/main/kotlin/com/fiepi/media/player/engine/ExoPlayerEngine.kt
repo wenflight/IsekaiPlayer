@@ -115,6 +115,8 @@ class ExoPlayerEngine(
 
     private var currentConfig = ExoPlayerConfig()
     private var customUserAgent: String? = null
+    @Volatile
+    private var currentHttpHeaders: Map<String, String> = emptyMap()
     private var currentTrustInsecureCertificate = false
     private val httpClients = java.util.concurrent.ConcurrentHashMap<Boolean, HttpClient>()
 
@@ -479,6 +481,10 @@ class ExoPlayerEngine(
         customUserAgent = userAgent
     }
 
+    override fun setHttpHeaders(headers: Map<String, String>) {
+        currentHttpHeaders = headers
+    }
+
     override fun setSpeed(speed: Double) {
         if (isReleased.get()) return
         runOnMain {
@@ -575,10 +581,11 @@ class ExoPlayerEngine(
         if (isReleased.get() || subtitles.isEmpty()) return
         runOnMain {
             val validConfigs = subtitles.mapNotNull { sub ->
-                val ext = sub.extension?.lowercase()
+                val ext = (sub.extension?.lowercase()
                     ?: ExternalSubtitle.extractExtension(sub.url)
+                    ?: sub.title?.let { ExternalSubtitle.extractExtension(it) })?.lowercase()
                 val mimeType = when {
-                    ext == "srt" || sub.mimeType?.contains(
+                    ext == "srt" || ext == "subrip" || sub.mimeType?.contains(
                         "subrip",
                         ignoreCase = true
                     ) == true -> MimeTypes.APPLICATION_SUBRIP
@@ -603,6 +610,9 @@ class ExoPlayerEngine(
                         ignoreCase = true
                     ) == true -> "application/x-sami"
 
+                    sub.url.startsWith("http://", ignoreCase = true) ||
+                        sub.url.startsWith("https://", ignoreCase = true) -> MimeTypes.APPLICATION_SUBRIP
+
                     else -> return@mapNotNull null
                 }
 
@@ -611,6 +621,11 @@ class ExoPlayerEngine(
                 MediaItem.SubtitleConfiguration.Builder(subUri)
                     .setMimeType(mimeType)
                     .setLanguage(sub.language)
+                    .apply {
+                        if (!sub.title.isNullOrBlank()) {
+                            setLabel(sub.title)
+                        }
+                    }
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build()
             }.filter { config ->
@@ -984,6 +999,11 @@ class ExoPlayerEngine(
                         currentConfig.userAgent.ifBlank { AppConstants.DEFAULT_USER_AGENT }
                     val targetUa = customUserAgent?.takeIf { it.isNotBlank() } ?: defaultUa
                     headers[HttpHeaders.UserAgent] = targetUa
+                    currentHttpHeaders.forEach { (key, value) ->
+                        if (key.isNotBlank() && value.isNotBlank()) {
+                            headers[key] = value
+                        }
+                    }
                 }
             }
         }

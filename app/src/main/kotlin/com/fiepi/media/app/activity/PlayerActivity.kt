@@ -20,6 +20,7 @@ package com.fiepi.media.app.activity
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +35,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.fiepi.media.app.activity.delegate.PlayerLifecycleDelegate
 import com.fiepi.media.app.cast.CastSessionManager
 import com.fiepi.media.app.service.PlaybackService
@@ -42,10 +46,11 @@ import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerIntent
 import com.fiepi.media.app.ui.screen.player.viewmodel.PlayerViewModel
 import com.fiepi.media.domain.utils.FileUtils
 import com.fiepi.media.player.input.PlayerKeyHandler
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
-class PlayerActivity : ComponentActivity() {
+open class PlayerActivity : ComponentActivity() {
 
     companion object {
 
@@ -97,8 +102,18 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    protected open val isExternalLauncher: Boolean = false
+
     private val viewModel: PlayerViewModel by viewModel()
     private val castSessionManager: CastSessionManager by inject()
+
+    private var externalReturnResult = false
+    private var externalResultDelivered = false
+    private var initialExternalPositionMs: Long? = null
+    private var lastKnownPositionMs = 0L
+    private var lastKnownDurationMs = 0L
+    private var hasEverLoadedExternalMedia = false
+    private var externalPlaybackCompleted = false
 
     // Unified lifecycle delegate for handling Picture-in-Picture controls, background playback, and service lifecycle
     private val lifecycleDelegate by lazy {
@@ -129,6 +144,28 @@ class PlayerActivity : ComponentActivity() {
         // Process launch Intent only when not recreating to prevent Activity recreation from reloading video and auto-playing
         if (savedInstanceState == null) {
             handleIntent(intent)
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect { playerState ->
+                    if (!externalReturnResult) return@collect
+
+                    if (playerState.playback.isLoaded) {
+                        hasEverLoadedExternalMedia = true
+                        if (playerState.playback.duration > 0L) {
+                            lastKnownDurationMs = playerState.playback.duration
+                        }
+                        lastKnownPositionMs = playerState.displayPosition
+                    }
+
+                    if (hasEverLoadedExternalMedia && playerState.playback.isEnded && !externalResultDelivered) {
+                        externalPlaybackCompleted = true
+                        deliverExternalResult(completed = true)
+                        finish()
+                    }
+                }
+            }
         }
 
         setContent {
@@ -177,24 +214,43 @@ class PlayerActivity : ComponentActivity() {
         }
 
         if (data != null) {
-            // Attempt to retrieve file name as title
-            val rawTitle = try {
-                contentResolver.query(data, null, null, null, null)?.use { cursor ->
-                    val nameIndex =
-                        cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex != -1 && cursor.moveToFirst()) {
-                        cursor.getString(nameIndex)
-                    } else null
-                } ?: FileUtils.extractFileName(data.toString())
-            } catch (_: Exception) {
-                FileUtils.extractFileName(data.toString())
-            }.ifBlank { "External Media" }
+            val request = parseExternalPlaybackRequest(intent) { uri ->
+                val rawTitle = try {
+                    contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        val nameIndex =
+                            cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex != -1 && cursor.moveToFirst()) {
+                            cursor.getString(nameIndex)
+                        } else null
+                    } ?: FileUtils.extractFileName(uri.toString())
+                } catch (_: Exception) {
+                    FileUtils.extractFileName(uri.toString())
+                }.ifBlank { "External Media" }
 
-            val title = FileUtils.extractNameWithoutExtension(rawTitle)
+                FileUtils.extractNameWithoutExtension(rawTitle)
+            } ?: return
 
-            viewModel.sendIntent(PlayerIntent.LoadVideo(data, title))
+            externalReturnResult = request.returnResult
+            externalResultDelivered = false
+            initialExternalPositionMs = request.startPositionMs
+            lastKnownPositionMs = request.startPositionMs ?: 0L
+            lastKnownDurationMs = 0L
+            hasEverLoadedExternalMedia = false
+            externalPlaybackCompleted = false
+
+            viewModel.sendIntent(
+                PlayerIntent.LoadVideo(
+                    uri = request.uri,
+                    title = request.title,
+                    startPositionMs = request.startPositionMs,
+                    subtitles = request.subtitles,
+                    headers = request.headers,
+                    disableLoopOnEnd = request.returnResult
+                )
+            )
             PlaybackService.start(this)
         } else if (intent.hasExtra(EXTRA_PLAYLIST_ID)) {
+            externalReturnResult = false
             val playlistId = intent.getStringExtra(EXTRA_PLAYLIST_ID) ?: ""
             val initialMediaId = intent.getStringExtra(EXTRA_INITIAL_MEDIA_ID)
             if (playlistId.isNotBlank()) {
@@ -202,6 +258,7 @@ class PlayerActivity : ComponentActivity() {
                 PlaybackService.start(this)
             }
         } else if (intent.hasExtra(EXTRA_SOURCE_ID) && intent.hasExtra(EXTRA_VIDEO_PATH)) {
+            externalReturnResult = false
             // Trigger loading only when Intent explicitly contains source info.
             val sid = intent.getStringExtra(EXTRA_SOURCE_ID) ?: ""
             val path = intent.getStringExtra(EXTRA_VIDEO_PATH) ?: ""
@@ -210,6 +267,32 @@ class PlayerActivity : ComponentActivity() {
                 PlaybackService.start(this)
             }
         }
+    }
+
+    override fun finish() {
+        if (externalReturnResult && !externalResultDelivered) {
+            val completed = externalPlaybackCompleted || viewModel.state.value.playback.isEnded
+            deliverExternalResult(completed = completed)
+        }
+        super.finish()
+    }
+
+    private fun deliverExternalResult(completed: Boolean) {
+        if (externalResultDelivered) return
+        val posMs = when {
+            completed && lastKnownDurationMs > 0L -> lastKnownDurationMs
+            hasEverLoadedExternalMedia -> lastKnownPositionMs.coerceAtLeast(0L)
+            else -> initialExternalPositionMs ?: 0L
+        }
+        setResult(
+            Activity.RESULT_OK,
+            buildExternalPlaybackResultIntent(
+                positionMs = posMs,
+                durationMs = lastKnownDurationMs,
+                completed = completed
+            )
+        )
+        externalResultDelivered = true
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

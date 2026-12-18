@@ -95,4 +95,6 @@ data class SubtitleOptions(
     val exoSubtitle: ExoSubtitleOptions = ExoSubtitleOptions(),
     @SerialName("mpv_subtitle")
     val mpvSubtitle: MpvSubtitleOptions = MpvSubtitleOptions(),
+    @SerialName("subtitle_vertical_position")
+    val subtitleVerticalPosition: Int = 0,
 )

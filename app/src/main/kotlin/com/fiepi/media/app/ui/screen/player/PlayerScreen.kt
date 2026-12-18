@@ -133,9 +133,10 @@ fun PlayerScreen(
         state.ui.isControlsVisible || state.ui.controlMode != PlayerControlMode.Normal
     var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
 
-    // Block system back gesture when locked; Close drawer when opened; Cancel direct cast overlay
+    // Block system back gesture when locked; Close drawer when opened; Exit adjustment mode; Cancel direct cast overlay
     AppBackHandler(
         enabled = state.ui.isLocked ||
+            state.ui.controlMode != PlayerControlMode.Normal ||
             drawerState.isOpen ||
             (castState.activeDevice == null && castState.pendingDirectCast)
     ) {
@@ -144,6 +145,10 @@ fun PlayerScreen(
                 scope.launch {
                     drawerState.close()
                 }
+            }
+
+            state.ui.controlMode != PlayerControlMode.Normal -> {
+                viewModel.sendIntent(PlayerIntent.SetControlMode(PlayerControlMode.Normal))
             }
 
             castState.activeDevice == null && castState.pendingDirectCast -> {
@@ -198,6 +203,7 @@ fun PlayerScreen(
             selectedVideoTrack = state.playback.selectedVideoTrack,
             subtitleText = state.playback.subtitleText,
             exoSubtitleOptions = state.exoSubtitleOptions,
+            subtitleVerticalPosition = state.effectiveSubtitlePosition,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {

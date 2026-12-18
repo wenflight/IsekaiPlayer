@@ -280,6 +280,9 @@
     <string name="player_control_adjust_temporary">臨時調節</string>
     <string name="player_audio_delay">音訊延遲</string>
     <string name="player_subtitle_delay">字幕延遲</string>
+    <string name="player_subtitle_position">字幕位置</string>
+    <string name="player_subtitle_position_hint">上下滑動畫面也可直接拖動字幕位置</string>
+    <string name="player_subtitle_position_reset">重設</string>
     <string name="settings_player_playback_speed_summary">調整所有影片的預設播放倍速</string>
     <string name="player_control_screenshot">螢幕截圖</string>
     <string name="player_control_frame_step_forward">後一幀</string>

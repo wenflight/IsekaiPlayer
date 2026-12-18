@@ -172,6 +172,10 @@ internal class PlayerEngineManager(
         activeEngine?.setUserAgent(userAgent)
     }
 
+    fun setHttpHeaders(headers: Map<String, String>) {
+        activeEngine?.setHttpHeaders(headers)
+    }
+
     fun setMute(muted: Boolean) {
         activeEngine?.setMute(muted)
     }
@@ -186,6 +190,10 @@ internal class PlayerEngineManager(
 
     fun setSubtitleDelay(delayMs: Long) {
         activeEngine?.setSubtitleDelay(delayMs)
+    }
+
+    fun setSubtitlePosition(position: Int) {
+        activeEngine?.setSubtitlePosition(position)
     }
 
     fun selectTrack(type: TrackType, id: Int) {

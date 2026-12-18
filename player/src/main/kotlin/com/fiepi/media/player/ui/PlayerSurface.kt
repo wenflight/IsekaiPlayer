@@ -53,6 +53,7 @@ fun PlayerSurface(
     selectedVideoTrack: MediaTrack.Video? = null,
     subtitleText: String? = null,
     exoSubtitleOptions: ExoSubtitleOptions? = null,
+    subtitleVerticalPosition: Int = 0,
     onSurfaceViewCreated: ((SurfaceView?) -> Unit)? = null
 ) {
     when (engineType) {
@@ -73,6 +74,7 @@ fun PlayerSurface(
                 selectedVideoTrack = selectedVideoTrack,
                 subtitleText = subtitleText,
                 exoSubtitleOptions = exoSubtitleOptions,
+                subtitleVerticalPosition = subtitleVerticalPosition,
                 onSurfaceViewCreated = onSurfaceViewCreated,
                 modifier = modifier
             )
@@ -128,6 +130,7 @@ fun ExoPlayerSurface(
     selectedVideoTrack: MediaTrack.Video? = null,
     subtitleText: String? = null,
     exoSubtitleOptions: ExoSubtitleOptions? = null,
+    subtitleVerticalPosition: Int = 0,
     onSurfaceViewCreated: ((SurfaceView?) -> Unit)? = null
 ) {
     val contentScale = when (videoScaleMode) {
@@ -180,7 +183,8 @@ fun ExoPlayerSurface(
             // Pure Jetpack Compose Subtitle Overlay
             ExoSubtitleOverlay(
                 text = subtitleText,
-                options = exoSubtitleOptions ?: ExoSubtitleOptions()
+                options = exoSubtitleOptions ?: ExoSubtitleOptions(),
+                verticalOffsetPercent = subtitleVerticalPosition
             )
         }
     }

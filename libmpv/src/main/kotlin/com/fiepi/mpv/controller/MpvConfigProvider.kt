@@ -213,6 +213,7 @@ class MpvConfigProvider(private val context: Context) {
             options["sub-fonts-dir"] = targetFontsDir
         }
         options["sub-margin-y"] = config.subtitle.bottomMargin.toString()
+        options["sub-pos"] = config.subtitle.subPos.toString()
         options["sub-ass-override"] = config.subtitle.subAssOverride
         options["blend-subtitles"] = config.subtitle.blendSubtitles
         options["subs-fallback"] = if (config.subtitle.subsFallback) "yes" else "no"

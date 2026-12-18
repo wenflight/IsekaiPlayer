@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.RepeatOne
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
@@ -362,6 +363,17 @@ fun PlayerActionButton(
                     Icon(
                         imageVector = Icons.Outlined.Timer,
                         contentDescription = stringResource(R.string.player_subtitle_delay)
+                    )
+                }
+            }
+
+            PlayerAction.SubtitlePosition -> {
+                PlayerIconButton(
+                    onClick = { onIntent(PlayerIntent.SetControlMode(PlayerControlMode.SubtitlePosition)) }
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SwapVert,
+                        contentDescription = stringResource(R.string.player_subtitle_position)
                     )
                 }
             }

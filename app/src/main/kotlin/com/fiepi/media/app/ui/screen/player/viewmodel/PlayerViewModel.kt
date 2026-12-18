@@ -32,11 +32,11 @@ import com.fiepi.media.app.service.NotificationController
 import com.fiepi.media.domain.config.AppConstants
 import com.fiepi.media.domain.model.media.MediaFile
 import com.fiepi.media.domain.model.playlist.PlaylistItem
-import com.fiepi.media.domain.model.preferences.ExoSubtitleOptions
 import com.fiepi.media.domain.model.preferences.LoopMode
 import com.fiepi.media.domain.model.preferences.MediaOptions
 import com.fiepi.media.domain.model.preferences.PlaybackOptions
 import com.fiepi.media.domain.model.preferences.PlayerUiOptions
+import com.fiepi.media.domain.model.preferences.SubtitleOptions
 import com.fiepi.media.domain.model.source.MediaSource
 import com.fiepi.media.domain.player.MediaPlayer
 import com.fiepi.media.domain.player.model.PlayerClientType
@@ -85,7 +85,7 @@ class PlayerViewModel(
     private val _uiState = MutableStateFlow(UIState())
     private val _playbackOptions = MutableStateFlow(PlaybackOptions())
     private val _playerUiOptions = MutableStateFlow(PlayerUiOptions())
-    private val _exoSubtitleOptions = MutableStateFlow(ExoSubtitleOptions())
+    private val _subtitleOptions = MutableStateFlow(SubtitleOptions())
 
     val uiState get() = _uiState.value
     val playbackOptions get() = _playbackOptions.value
@@ -113,7 +113,7 @@ class PlayerViewModel(
         _uiState,
         _playerUiOptions,
         _playbackOptions,
-        _exoSubtitleOptions,
+        _subtitleOptions,
         player.state
     ) { ui, uiOpts, playbackOpts, subOpts, playback ->
         PlayerState(
@@ -121,7 +121,8 @@ class PlayerViewModel(
             ui = ui,
             uiOptions = uiOpts,
             playbackOptions = playbackOpts,
-            exoSubtitleOptions = subOpts
+            exoSubtitleOptions = subOpts.exoSubtitle,
+            persistedSubtitlePosition = subOpts.subtitleVerticalPosition
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerState())
 
@@ -142,7 +143,7 @@ class PlayerViewModel(
             useCases.getPlaybackOptions().collect { _playbackOptions.value = it }
         }
         viewModelScope.launch {
-            useCases.getSubtitleOptions().collect { _exoSubtitleOptions.value = it.exoSubtitle }
+            useCases.getSubtitleOptions().collect { _subtitleOptions.value = it }
         }
         viewModelScope.launch {
             useCases.getPlayerUiOptions().collect { options ->
@@ -210,7 +211,14 @@ class PlayerViewModel(
             )
 
             is PlayerIntent.PlayAtIndex -> player.playAtIndex(intent.index)
-            is PlayerIntent.LoadVideo -> player.load(intent.uri.toString())
+            is PlayerIntent.LoadVideo -> player.loadExternal(
+                url = intent.uri.toString(),
+                title = intent.title,
+                startPositionMs = intent.startPositionMs,
+                externalSubtitles = intent.subtitles,
+                headers = intent.headers,
+                disableLoopOnEnd = intent.disableLoopOnEnd
+            )
 
             is PlayerIntent.HandleSurfaceEvent -> {
                 when (val event = intent.event) {
@@ -308,6 +316,22 @@ class PlayerViewModel(
 
             is PlayerIntent.SetSubtitleDelay -> player.setSubtitleDelay(intent.delayMs)
 
+            is PlayerIntent.SetSubtitlePosition -> {
+                val clamped = intent.position.coerceIn(-10, 100)
+                player.setSubtitlePosition(clamped)
+                if (intent.persist) {
+                    _uiState.update { it.copy(subtitlePositionOverride = null) }
+                    viewModelScope.launch {
+                        val current = useCases.subtitlePrefs.getSubtitleOptions().first()
+                        useCases.subtitlePrefs.updateSubtitleOptions(
+                            current.copy(subtitleVerticalPosition = clamped)
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(subtitlePositionOverride = clamped) }
+                }
+            }
+
             is PlayerIntent.SelectTrack -> player.selectTrack(intent.type, intent.id)
             is PlayerIntent.AddSubtitle -> addSubtitle(intent.uri)
 
@@ -404,7 +428,8 @@ class PlayerViewModel(
                         }
                     }
 
-                    PlayerControlMode.SubtitleDelay -> {
+                    PlayerControlMode.SubtitleDelay,
+                    PlayerControlMode.SubtitlePosition -> {
                         _uiState.update {
                             it.copy(
                                 controlMode = newMode,

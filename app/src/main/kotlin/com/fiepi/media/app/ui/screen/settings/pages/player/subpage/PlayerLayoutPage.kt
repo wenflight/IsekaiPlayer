@@ -68,6 +68,7 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -548,6 +549,7 @@ private fun PlayerAction.getIcon(): ImageVector {
         PlayerAction.GestureSettings -> Icons.Outlined.Gesture
         PlayerAction.AudioDelay -> Icons.Outlined.AvTimer
         PlayerAction.SubtitleDelay -> Icons.Outlined.Timer
+        PlayerAction.SubtitlePosition -> Icons.Outlined.SwapVert
     }
 }
 
@@ -573,6 +575,7 @@ private fun PlayerAction.getLabel(): String {
         PlayerAction.GestureSettings -> stringResource(R.string.player_settings_gestures)
         PlayerAction.AudioDelay -> stringResource(R.string.player_audio_delay)
         PlayerAction.SubtitleDelay -> stringResource(R.string.player_subtitle_delay)
+        PlayerAction.SubtitlePosition -> stringResource(R.string.player_subtitle_position)
     }
 }
 
