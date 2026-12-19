@@ -65,7 +65,8 @@ internal object MediaFileSorter {
     }
 
     private fun compareByName(item1: MediaFile, item2: MediaFile): Int {
-        return compareNatural(item1.name, item2.name)
+        val nameCmp = compareNatural(item1.name, item2.name)
+        return if (nameCmp != 0) nameCmp else compareNatural(item1.path, item2.path)
     }
 
     private fun compareNatural(a: String, b: String): Int {

@@ -97,6 +97,8 @@ data class MediaOptions(
     val showHidden: Boolean = false,
     @SerialName("show_subtitles")
     val showSubtitles: Boolean = true,
+    @SerialName("flat_folders")
+    val flatFolders: Boolean = true,
 )
 
 /**

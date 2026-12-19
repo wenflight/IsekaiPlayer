@@ -60,6 +60,7 @@ import com.fiepi.media.app.ui.screen.browser.viewmodel.PlaylistBrowserState
 import com.fiepi.media.domain.model.history.PlaybackHistory
 import com.fiepi.media.domain.model.playlist.PlaylistItem
 import com.fiepi.media.domain.model.playlist.PlaylistType
+import com.fiepi.media.domain.model.source.SourceType
 
 /**
  * Maps the current load state of history Paging 3 items into a [HistoryBrowserState].
@@ -373,6 +374,7 @@ fun BrowserContentSwitcher(
                     lastPlayedPath = state.lastPlayedUri,
                     selectionState = state.selection,
                     canSelectAllFiles = state.capabilities.canModifyFiles,
+                    showFolderPath = state.sourceType == SourceType.Local && state.options.flatFolders,
                     onItemToggleSelect = { media ->
                         actions.onIntent(BrowserIntent.Selection.ToggleSelect(media.path))
                     },

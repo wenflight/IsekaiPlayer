@@ -131,6 +131,7 @@ fun FolderItem(
     title: Any = item.name,
     isLastPlayed: Boolean = false,
     enabled: Boolean = true,
+    supportingContent: (@Composable () -> Unit)? = null,
     isSelected: Boolean = false,
     onLongClick: ((MediaFile.Folder) -> Unit)? = null
 ) {
@@ -149,6 +150,7 @@ fun FolderItem(
                 iconTint = MaterialTheme.colorScheme.primary
             )
         },
+        supportingContent = supportingContent,
         tags = {
             item.itemCount?.let { count ->
                 if (displayFields.contains(MediaField.ItemCount) && count > 0) {

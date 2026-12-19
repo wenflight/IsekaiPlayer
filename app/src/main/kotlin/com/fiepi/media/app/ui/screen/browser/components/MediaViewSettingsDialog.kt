@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -321,6 +322,14 @@ fun MediaViewSettingsOptions(
                     onCheckedChange = { onUpdateSortOptions(options.copy(showSubtitles = it)) },
                     icon = Icons.Default.Subtitles
                 )
+                if (!isRemote) {
+                    FilterToggleItem(
+                        label = stringResource(R.string.browser_view_options_flat_folders),
+                        checked = options.flatFolders,
+                        onCheckedChange = { onUpdateSortOptions(options.copy(flatFolders = it)) },
+                        icon = Icons.Default.FolderSpecial
+                    )
+                }
                 if (isRemote) {
                     FilterToggleItem(
                         label = stringResource(R.string.browser_view_options_show_hidden),

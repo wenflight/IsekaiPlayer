@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -194,6 +195,64 @@ class BrowserViewModelTest {
             runCurrent()
 
             expectMostRecentItem()
+        }
+    }
+
+    @Test
+    fun testMediaBreadcrumbBuild_flatVsNested() {
+        val source = MediaSource.Local("internal", "Internal Storage", "/storage/emulated/0")
+        val targetPath = "/storage/emulated/0/Movies/Anime/ShowA/Season1"
+
+        val flatCrumbs = MediaBreadcrumb.build(targetPath, source, flatFolders = true)
+        assertEquals(listOf("Internal Storage", "Season1"), flatCrumbs.map { it.name })
+        assertEquals(listOf("/storage/emulated/0", targetPath), flatCrumbs.map { it.path })
+
+        val nestedCrumbs = MediaBreadcrumb.build(targetPath, source, flatFolders = false)
+        assertEquals(
+            listOf("Internal Storage", "Movies", "Anime", "ShowA", "Season1"),
+            nestedCrumbs.map { it.name }
+        )
+    }
+
+    @Test
+    fun testNavigateBackInFlatMode_returnsDirectlyToRoot() = runTest {
+        val tempRoot = Files.createTempDirectory("isekai_flat_root").toFile()
+        try {
+            val leafDir = tempRoot.resolve("Movies/Anime/Season1").apply { mkdirs() }
+            val localSource = MediaSource.Local(
+                id = MediaSource.INTERNAL_STORAGE_ID,
+                name = "Internal Storage",
+                rootPath = tempRoot.absolutePath
+            )
+            sourcesFlow.value = listOf(localSource)
+            sortOptionsFlow.value = MediaOptions(flatFolders = true)
+
+            val viewModel = BrowserViewModel(application, useCases, fileOperationManager)
+            runCurrent()
+
+            viewModel.state.test {
+                viewModel.onIntent(BrowserIntent.Storage.OnPermissionResult(true))
+                runCurrent()
+
+                viewModel.onIntent(
+                    BrowserIntent.Storage.NavigateToFolder(
+                        leafDir.absolutePath,
+                        SourceType.Local
+                    )
+                )
+                advanceTimeBy(200.milliseconds)
+                runCurrent()
+
+                assertEquals(leafDir.absolutePath, expectMostRecentItem().mediaNavigationState.currentPath)
+
+                viewModel.onIntent(BrowserIntent.Storage.NavigateBack)
+                advanceTimeBy(200.milliseconds)
+                runCurrent()
+
+                assertEquals(tempRoot.absolutePath, expectMostRecentItem().mediaNavigationState.currentPath)
+            }
+        } finally {
+            tempRoot.deleteRecursively()
         }
     }
 }

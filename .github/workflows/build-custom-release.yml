@@ -248,7 +248,7 @@ jobs:
           TAG="${{ needs.prepare.outputs.release_tag }}"
           UPSTREAM_VER="${{ needs.prepare.outputs.upstream_tag }}"
           ABI="${{ inputs.abi || 'arm64' }}"
-          NOTES=$(printf 'Auto-synced with upstream release %s and built with custom features:\n- Dual-protocol TV casting (IsekaiCast TV + DLNA) with full ASS/PGS/external/SMB subtitle support\n- Seek gesture sensitivity setting\n- Audio interruption behavior: pause / do not pause / resume after interruption\n- Natural sort order for media filenames\n- Tap duration to toggle remaining time & show video end clock time' "$UPSTREAM_VER")
+          NOTES=$(printf 'Auto-synced with upstream release %s and built with custom features:\n- Dual-protocol TV casting (IsekaiCast TV + DLNA) with full ASS/PGS/external/SMB subtitle support\n- Moonfin / MX / VLC external player protocol (title, resume position, external subtitles, headers, result callback & auto-return)\n- MX Player-style manual subtitle vertical position adjustment (on-screen bar + vertical swipe drag, MPV & ExoPlayer)\n- Flat leaf-folder local file browser by default with full path subtitle\n- Seek gesture sensitivity setting\n- Audio interruption behavior: pause / do not pause / resume after interruption\n- Natural sort order for media filenames\n- Tap duration to toggle remaining time & show video end clock time' "$UPSTREAM_VER")
           gh release create "$TAG" app/build/outputs/apk/release/*.apk tv-receiver/build/outputs/apk/release/*.apk \
             --repo "${{ github.repository }}" \
             --target "${{ needs.prepare.outputs.sha }}" \

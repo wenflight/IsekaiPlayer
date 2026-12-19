@@ -104,6 +104,7 @@
     <string name="browser_view_options_folders_first">Folders First</string>
     <string name="browser_view_options_show_hidden">Show hidden files</string>
     <string name="browser_view_options_show_subtitles">Show subtitles</string>
+    <string name="browser_view_options_flat_folders">Direct video folders</string>
     <string name="browser_view_options_filters">Filters</string>
     <string name="browser_view_options_fields">Fields</string>
     <string name="browser_view_options_field_thumbnail">Thumbnail</string>

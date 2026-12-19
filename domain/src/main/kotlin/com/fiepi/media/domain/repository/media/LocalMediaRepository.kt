@@ -26,13 +26,15 @@ interface LocalMediaRepository {
     suspend fun getMediaFiles(
         path: String?,
         options: MediaOptions,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        rootPath: String? = null
     ): List<MediaFile>
 
     fun observeMediaFiles(
         path: String?,
         options: MediaOptions,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        rootPath: String? = null
     ): Flow<List<MediaFile>>
 
     fun searchMediaFiles(query: String, path: String?): Flow<MediaFile.Video>

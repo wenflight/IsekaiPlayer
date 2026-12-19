@@ -26,11 +26,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,7 @@ fun MediaFileList(
     modifier: Modifier = Modifier,
     selectionState: BrowserSelectionState = BrowserSelectionState(),
     canSelectAllFiles: Boolean = false,
+    showFolderPath: Boolean = false,
     onItemToggleSelect: (MediaFile) -> Unit = {},
     onItemLongClick: (MediaFile) -> Unit = {},
     scrollState: LazyListState = rememberLazyListState()
@@ -101,10 +105,14 @@ fun MediaFileList(
             items(mediaFiles, key = { it.path }) { item ->
                 val isLastPlayed = when (item) {
                     is MediaFile.Video -> lastPlayedPath == item.path
-                    is MediaFile.Folder -> isPathInFolder(
-                        folderPath = item.path,
-                        filePath = lastPlayedPath
-                    )
+                    is MediaFile.Folder -> if (showFolderPath) {
+                        lastPlayedPath?.substringBeforeLast('/', "") == item.path.trimEnd('/')
+                    } else {
+                        isPathInFolder(
+                            folderPath = item.path,
+                            filePath = lastPlayedPath
+                        )
+                    }
 
                     is MediaFile.Subtitle -> false
                 }
@@ -125,6 +133,17 @@ fun MediaFileList(
                         },
                         isLastPlayed = isLastPlayed,
                         enabled = !isSelectionMode || canSelectThisItem,
+                        supportingContent = if (showFolderPath) {
+                            {
+                                Text(
+                                    text = item.path,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else null,
                         isSelected = isSelected,
                         onLongClick = if (canSelectThisItem) {
                             { onItemLongClick(item) }

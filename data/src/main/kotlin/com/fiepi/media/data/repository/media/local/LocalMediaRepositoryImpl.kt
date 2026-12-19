@@ -124,7 +124,7 @@ class LocalMediaRepositoryImpl(
                 }
 
                 val all = queryVideos()
-                val grouped = all.groupBy { File(it.path).parent ?: "" }
+                val grouped = all.groupBy { File(it.path).parent?.let(::normalizeLocalPath) ?: "" }
                 videosByParentCache = grouped
                 allParentPathsCache = grouped.keys
                 allVideosCache = all
@@ -145,57 +145,101 @@ class LocalMediaRepositoryImpl(
     override suspend fun getMediaFiles(
         path: String?,
         options: MediaOptions,
-        forceRefresh: Boolean
+        forceRefresh: Boolean,
+        rootPath: String?
     ): List<MediaFile> {
         ensureVideosLoaded(forceRefresh)
 
-        val items = if (path == null) {
-            // Root view: Return parent folders that contain indexed video files
-            allParentPathsCache.asSequence()
-                .filter { it.isNotEmpty() && File(it).exists() }
-                .map { folderPath -> createFolderItem(folderPath, options) }
-                .toList()
+        val normalizedPath = path?.takeIf { it.isNotBlank() }?.let(::normalizeLocalPath)
+        val normalizedRoot = rootPath?.takeIf { it.isNotBlank() }?.let(::normalizeLocalPath)
+
+        val items = if (options.flatFolders) {
+            if (isLocalRootView(normalizedPath, normalizedRoot)) {
+                val rootItems = mutableListOf<MediaFile>()
+                val leafFolders = resolveFlatLeafFolders(allParentPathsCache, normalizedRoot)
+                    .filter { File(it).exists() }
+                    .map { folderPath -> createFolderItem(folderPath, options) }
+                rootItems.addAll(leafFolders)
+                if (normalizedRoot != null) {
+                    rootItems.addAll(
+                        buildDirectFolderContents(
+                            dirPath = normalizedRoot,
+                            options = options,
+                            includeSubFolders = false
+                        )
+                    )
+                }
+                rootItems
+            } else {
+                buildDirectFolderContents(
+                    dirPath = normalizedPath!!,
+                    options = options,
+                    includeSubFolders = false
+                )
+            }
         } else {
-            val folderItems = mutableListOf<MediaFile>()
+            if (normalizedPath == null) {
+                // Root view: Return parent folders that contain indexed video files
+                allParentPathsCache.asSequence()
+                    .filter { it.isNotEmpty() && File(it).exists() }
+                    .map { folderPath -> createFolderItem(folderPath, options) }
+                    .toList()
+            } else {
+                buildDirectFolderContents(
+                    dirPath = normalizedPath,
+                    options = options,
+                    includeSubFolders = true
+                )
+            }
+        }
 
-            // Add video files located directly in this folder
-            videosByParentCache[path]?.let { folderItems.addAll(it) }
+        return sortItems(items, options)
+    }
 
+    private fun buildDirectFolderContents(
+        dirPath: String,
+        options: MediaOptions,
+        includeSubFolders: Boolean
+    ): List<MediaFile> {
+        val folderItems = mutableListOf<MediaFile>()
+
+        // Add video files located directly in this folder
+        videosByParentCache[dirPath]?.let { folderItems.addAll(it) }
+
+        if (includeSubFolders) {
             // Discover and add immediate sub-folders derived from indexed video paths
-            val searchPrefix = if (path.endsWith("/")) path else "$path/"
+            val searchPrefix = if (dirPath.endsWith("/")) dirPath else "$dirPath/"
             val directSubFolders = allParentPathsCache.asSequence()
                 .filter { it.startsWith(searchPrefix) }
                 .map { fullPath ->
                     val relative = fullPath.removePrefix(searchPrefix)
                     val directSubName = relative.substringBefore('/')
-                    if (path.endsWith("/")) path + directSubName else "$path/$directSubName"
+                    if (dirPath.endsWith("/")) dirPath + directSubName else "$dirPath/$directSubName"
                 }
                 .distinct()
                 .filter { File(it).exists() }
                 .map { subFolderPath -> createFolderItem(subFolderPath, options) }
             folderItems.addAll(directSubFolders)
-
-            // Add external subtitle files via disk scan if enabled
-            val subtitles = getOrScanSubtitles(path)
-            if (options.showSubtitles) {
-                folderItems.addAll(subtitles)
-            }
-
-            // Associate matching subtitles with corresponding videos in this directory
-            folderItems.indices.forEach { i ->
-                val item = folderItems[i]
-                if (item is MediaFile.Video) {
-                    val videoBaseName = item.name
-                    val associated = subtitles.filter {
-                        SubtitleUtils.isAssociatedWithVideo(it.name, videoBaseName)
-                    }
-                    folderItems[i] = item.copy(externalSubtitles = associated)
-                }
-            }
-            folderItems
         }
 
-        return sortItems(items, options)
+        // Add external subtitle files via disk scan if enabled
+        val subtitles = getOrScanSubtitles(dirPath)
+        if (options.showSubtitles) {
+            folderItems.addAll(subtitles)
+        }
+
+        // Associate matching subtitles with corresponding videos in this directory
+        folderItems.indices.forEach { i ->
+            val item = folderItems[i]
+            if (item is MediaFile.Video) {
+                val videoBaseName = item.name
+                val associated = subtitles.filter {
+                    SubtitleUtils.isAssociatedWithVideo(it.name, videoBaseName)
+                }
+                folderItems[i] = item.copy(externalSubtitles = associated)
+            }
+        }
+        return folderItems
     }
 
     /**
@@ -204,11 +248,12 @@ class LocalMediaRepositoryImpl(
     override fun observeMediaFiles(
         path: String?,
         options: MediaOptions,
-        forceRefresh: Boolean
+        forceRefresh: Boolean,
+        rootPath: String?
     ): Flow<List<MediaFile>> = flow {
-        emit(getMediaFiles(path, options, forceRefresh))
+        emit(getMediaFiles(path, options, forceRefresh, rootPath))
         _updateEvent.collect {
-            emit(getMediaFiles(path, options, false))
+            emit(getMediaFiles(path, options, false, rootPath))
         }
     }.flowOn(Dispatchers.IO)
 
@@ -245,11 +290,14 @@ class LocalMediaRepositoryImpl(
      */
     private fun createFolderItem(folderPath: String, options: MediaOptions): MediaFile.Folder {
         val folderFile = File(folderPath)
+        val fallbackLastModified = videosByParentCache[folderPath]
+            ?.maxOfOrNull { it.lastModified ?: 0L }
+            ?.takeIf { it > 0 }
         return MediaFile.Folder(
             path = folderPath,
-            name = folderPath.substringAfterLast('/'),
+            name = folderPath.substringAfterLast('/').ifEmpty { folderPath },
             sourceType = SourceType.Local,
-            lastModified = folderFile.lastModified().takeIf { it > 0 },
+            lastModified = folderFile.lastModified().takeIf { it > 0 } ?: fallbackLastModified,
             itemCount = getOrCalculateItemCount(folderPath, options)
         )
     }
@@ -258,12 +306,16 @@ class LocalMediaRepositoryImpl(
      * Calculates the total item count (subfolders, videos, subtitles) for a folder with caching.
      */
     private fun getOrCalculateItemCount(folderPath: String, options: MediaOptions): Int {
-        val cacheKey = "$folderPath|${options.showSubtitles}|${options.showHidden}"
+        val cacheKey = "$folderPath|${options.showSubtitles}|${options.showHidden}|${options.flatFolders}"
         return folderItemCountCache.getOrPut(cacheKey) {
-            val subFoldersCount = allParentPathsCache.count {
-                it.startsWith(folderPath) && it != folderPath &&
-                        it.removePrefix(folderPath).removePrefix("/")
-                            .substringBefore('/') == it.removePrefix(folderPath).removePrefix("/")
+            val subFoldersCount = if (options.flatFolders) {
+                0
+            } else {
+                allParentPathsCache.count {
+                    it.startsWith(folderPath) && it != folderPath &&
+                            it.removePrefix(folderPath).removePrefix("/")
+                                .substringBefore('/') == it.removePrefix(folderPath).removePrefix("/")
+                }
             }
 
             val videosCount = videosByParentCache[folderPath]?.size ?: 0
@@ -800,4 +852,37 @@ class LocalMediaRepositoryImpl(
             Log.w("LocalMediaRepo", "Failed to purge MediaStore entries for $path", e)
         }
     }
+}
+
+internal fun normalizeLocalPath(path: String): String =
+    if (path == "/") "/" else path.trimEnd('/')
+
+internal fun isLocalRootView(path: String?, rootPath: String?): Boolean {
+    val normalizedPath = path?.takeIf { it.isNotBlank() }?.let(::normalizeLocalPath) ?: return true
+    val normalizedRoot = rootPath?.takeIf { it.isNotBlank() }?.let(::normalizeLocalPath) ?: return false
+    return normalizedPath == normalizedRoot
+}
+
+internal fun resolveFlatLeafFolders(
+    allVideoParentPaths: Set<String>,
+    rootPath: String?
+): List<String> {
+    val normalizedRoot = rootPath?.takeIf { it.isNotBlank() }?.let(::normalizeLocalPath)
+    val prefix = when {
+        normalizedRoot == null -> null
+        normalizedRoot == "/" -> "/"
+        else -> "$normalizedRoot/"
+    }
+    return allVideoParentPaths.asSequence()
+        .filter { it.isNotBlank() }
+        .map(::normalizeLocalPath)
+        .filter { folder ->
+            if (normalizedRoot == null) {
+                true
+            } else {
+                folder != normalizedRoot && folder.startsWith(prefix!!)
+            }
+        }
+        .distinct()
+        .toList()
 }

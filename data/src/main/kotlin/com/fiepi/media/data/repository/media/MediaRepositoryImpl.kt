@@ -83,7 +83,12 @@ class MediaRepositoryImpl(
             is MediaSource.Local -> {
                 withContext(Dispatchers.IO) {
                     cleanupOldRepo()
-                    localMediaRepository.getMediaFiles(path, options, forceRefresh)
+                    localMediaRepository.getMediaFiles(
+                        path = path,
+                        options = options,
+                        forceRefresh = forceRefresh,
+                        rootPath = source.rootPath
+                    )
                 }
             }
 
@@ -142,9 +147,10 @@ class MediaRepositoryImpl(
     ): Flow<List<MediaFile>> {
         return when (source) {
             is MediaSource.Local -> localMediaRepository.observeMediaFiles(
-                path,
-                options,
-                forceRefresh
+                path = path,
+                options = options,
+                forceRefresh = forceRefresh,
+                rootPath = source.rootPath
             )
 
             is MediaSource.External -> flowOf(emptyList())

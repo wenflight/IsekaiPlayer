@@ -41,7 +41,11 @@ data class MediaBreadcrumb(
     val sourceType: SourceType = SourceType.Local
 ) {
     companion object {
-        fun build(path: String, source: MediaSource): List<MediaBreadcrumb> {
+        fun build(
+            path: String,
+            source: MediaSource,
+            flatFolders: Boolean = false
+        ): List<MediaBreadcrumb> {
             val breadcrumbs = mutableListOf<MediaBreadcrumb>()
             val rootPath = source.rootPath
             breadcrumbs.add(MediaBreadcrumb(source.name, rootPath, source.type))
@@ -50,17 +54,22 @@ data class MediaBreadcrumb(
             val normalizedPath = if (path == "/") "/" else path.removeSuffix("/")
 
             if (normalizedPath != normalizedRoot && normalizedPath.startsWith(normalizedRoot)) {
-                val relativePath = normalizedPath.removePrefix(normalizedRoot).removePrefix("/")
-                val parts = relativePath.split('/').filter { it.isNotEmpty() }
+                if (flatFolders && source.type == SourceType.Local) {
+                    val leafName = normalizedPath.substringAfterLast('/').ifEmpty { normalizedPath }
+                    breadcrumbs.add(MediaBreadcrumb(leafName, normalizedPath, source.type))
+                } else {
+                    val relativePath = normalizedPath.removePrefix(normalizedRoot).removePrefix("/")
+                    val parts = relativePath.split('/').filter { it.isNotEmpty() }
 
-                var currentAccumulatedPath = normalizedRoot
-                parts.forEach { part ->
-                    currentAccumulatedPath = if (currentAccumulatedPath == "/") {
-                        "/$part"
-                    } else {
-                        "$currentAccumulatedPath/$part"
+                    var currentAccumulatedPath = normalizedRoot
+                    parts.forEach { part ->
+                        currentAccumulatedPath = if (currentAccumulatedPath == "/") {
+                            "/$part"
+                        } else {
+                            "$currentAccumulatedPath/$part"
+                        }
+                        breadcrumbs.add(MediaBreadcrumb(part, currentAccumulatedPath, source.type))
                     }
-                    breadcrumbs.add(MediaBreadcrumb(part, currentAccumulatedPath, source.type))
                 }
             }
             return breadcrumbs

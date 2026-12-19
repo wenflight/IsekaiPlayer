@@ -104,6 +104,7 @@
     <string name="browser_view_options_folders_first">資料夾優先</string>
     <string name="browser_view_options_show_hidden">顯示隱藏檔案</string>
     <string name="browser_view_options_show_subtitles">顯示字幕檔案</string>
+    <string name="browser_view_options_flat_folders">直接顯示影片資料夾</string>
     <string name="browser_view_options_filters">過濾</string>
     <string name="browser_view_options_fields">顯示字段</string>
     <string name="browser_view_options_field_thumbnail">縮略圖</string>

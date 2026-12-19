@@ -314,7 +314,8 @@ class BrowserViewModel(
                                 breadcrumbs = calculateNextMediaBreadcrumbs(
                                     request.path,
                                     request.source,
-                                    it.mediaNavigationState.breadcrumbs
+                                    it.mediaNavigationState.breadcrumbs,
+                                    request.options.flatFolders
                                 )
                             ),
                             options = request.options,
@@ -692,8 +693,12 @@ class BrowserViewModel(
                 if (current != source.rootPath) {
                     _searchQuery.value = ""
                     _state.update { it.copy(search = it.search.copy(query = "")) }
-                    val parent = current.substringBeforeLast('/', source.rootPath)
-                        .ifEmpty { source.rootPath }
+                    val parent = if (source.type == SourceType.Local && _state.value.options.flatFolders) {
+                        source.rootPath
+                    } else {
+                        current.substringBeforeLast('/', source.rootPath)
+                            .ifEmpty { source.rootPath }
+                    }
                     navigateToValidatedPath(parent, source.type)
                 }
             }
@@ -1283,10 +1288,11 @@ class BrowserViewModel(
     private fun calculateNextMediaBreadcrumbs(
         path: String,
         source: MediaSource,
-        currentBreadcrumbs: List<MediaBreadcrumb>
+        currentBreadcrumbs: List<MediaBreadcrumb>,
+        flatFolders: Boolean = false
     ): List<MediaBreadcrumb> {
         // Build the branch for the TARGET path
-        val targetBranch = MediaBreadcrumb.build(path, source)
+        val targetBranch = MediaBreadcrumb.build(path, source, flatFolders = flatFolders)
 
         // Validate existing breadcrumbs (for local only) to handle deleted folders
         val validatedHistory = currentBreadcrumbs.filter {
