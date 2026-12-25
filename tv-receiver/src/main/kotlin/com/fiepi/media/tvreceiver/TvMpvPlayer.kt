@@ -1048,6 +1048,22 @@ class TvMpvPlayer(
         }
     }
 
+    /**
+     * 在启动独立进程 :scrcpy 无线镜像前彻底释放宿主当前的 Media3/ExoPlayer 或 mpv 硬解实例，
+     * 避免荣耀智慧屏 LOK-350（鸿鹄 818）出现双路硬解冲突。
+     */
+    fun releaseForExternalMirror() {
+        pendingLoadRequest = null
+        lastLoadRequest = null
+        releaseExoPlayer()
+        val keepVol = _state.value.volume
+        _state.value = CastPlaybackState(decoderMode = currentDecoderMode, volume = keepVol)
+        scope.launch {
+            releaseMpvController()
+        }
+        onPlaybackStoppedOrEnded()
+    }
+
     fun destroy() {
         exoProgressJob?.cancel()
         exoProgressJob = null

@@ -2,6 +2,7 @@ package com.fiepi.media.tvreceiver
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -9,12 +10,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.SeekBar
@@ -27,6 +30,8 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import com.fiepi.media.cast.protocol.CastCommandRequest
 import com.fiepi.media.cast.protocol.CastPlaybackState
+import com.isekaicast.scrcpy.ScrcpyConfig
+import com.isekaicast.scrcpy.ScrcpyLauncher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,12 +45,21 @@ import java.util.Locale
 @OptIn(UnstableApi::class)
 class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
 
+    companion object {
+        private const val PREFS_NAME = "tv_receiver_prefs"
+        private const val KEY_SCRCPY_HOST = "scrcpy_last_host"
+        private const val KEY_SCRCPY_PORT = "scrcpy_last_port"
+        private const val DEFAULT_SCRCPY_PORT = 5555
+    }
+
     private lateinit var videoFrame: AspectRatioFrameLayout
     private lateinit var surfaceView: SurfaceView
     private lateinit var subtitleView: SubtitleView
     private lateinit var standbyContainer: LinearLayout
     private lateinit var standbyDeviceInfo: TextView
     private lateinit var btnStandbyDecoder: Button
+    private lateinit var cardScrcpyMirror: LinearLayout
+    private lateinit var tvScrcpyCardHint: TextView
 
     private lateinit var controlsOverlay: RelativeLayout
     private lateinit var tvCtrlTitle: TextView
@@ -166,6 +180,9 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
         standbyContainer = findViewById(R.id.standby_container)
         standbyDeviceInfo = findViewById(R.id.tv_standby_device_info)
         btnStandbyDecoder = findViewById(R.id.btn_standby_decoder)
+        cardScrcpyMirror = findViewById(R.id.card_scrcpy_mirror)
+        tvScrcpyCardHint = findViewById(R.id.tv_scrcpy_card_hint)
+        updateScrcpyCardHint()
 
         controlsOverlay = findViewById(R.id.controls_overlay)
         tvCtrlTitle = findViewById(R.id.tv_ctrl_title)
@@ -216,6 +233,10 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
 
         btnStandbyDecoder.setOnClickListener {
             showDecoderDialog()
+        }
+
+        cardScrcpyMirror.setOnClickListener {
+            showScrcpyConnectDialog()
         }
 
         btnRewind.setOnClickListener {
@@ -505,6 +526,97 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
                 }
             }
             .create()
+        activeDialog = dialog
+        dialog.show()
+    }
+
+    private fun updateScrcpyCardHint() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedHost = prefs.getString(KEY_SCRCPY_HOST, "").orEmpty().trim()
+        val savedPort = prefs.getInt(KEY_SCRCPY_PORT, DEFAULT_SCRCPY_PORT)
+        tvScrcpyCardHint.text = if (savedHost.isNotEmpty()) {
+            getString(R.string.scrcpy_card_hint_saved, "$savedHost:$savedPort")
+        } else {
+            getString(R.string.scrcpy_card_hint_empty)
+        }
+    }
+
+    private fun showScrcpyConnectDialog() {
+        activeDialog?.dismiss()
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedHost = prefs.getString(KEY_SCRCPY_HOST, "").orEmpty()
+        val savedPort = prefs.getInt(KEY_SCRCPY_PORT, DEFAULT_SCRCPY_PORT)
+
+        val padH = (24 * resources.displayMetrics.density).toInt()
+        val padV = (12 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padV, padH, 0)
+        }
+
+        val hostInput = EditText(this).apply {
+            hint = getString(R.string.scrcpy_dialog_host_hint)
+            setText(savedHost)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+            setSelection(text.length)
+        }
+
+        val portInput = EditText(this).apply {
+            hint = getString(R.string.scrcpy_dialog_port_hint)
+            setText(savedPort.toString())
+            inputType = InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+        }
+
+        val noteView = TextView(this).apply {
+            text = getString(R.string.scrcpy_dialog_note)
+            setTextColor(Color.LTGRAY)
+            textSize = 13f
+            setPadding(0, padV, 0, 0)
+        }
+
+        container.addView(hostInput)
+        container.addView(portInput)
+        container.addView(noteView)
+
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(R.string.scrcpy_dialog_title)
+            .setView(container)
+            .setPositiveButton(R.string.scrcpy_dialog_start, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { activeDialog = null }
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val host = hostInput.text.toString().trim()
+                val portText = portInput.text.toString().trim()
+                val port = if (portText.isEmpty()) DEFAULT_SCRCPY_PORT else portText.toIntOrNull()
+
+                if (host.isEmpty()) {
+                    Toast.makeText(this, R.string.scrcpy_error_invalid_host, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (port == null || port !in 1..65535) {
+                    Toast.makeText(this, R.string.scrcpy_error_invalid_port, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                prefs.edit()
+                    .putString(KEY_SCRCPY_HOST, host)
+                    .putInt(KEY_SCRCPY_PORT, port)
+                    .apply()
+                updateScrcpyCardHint()
+                dialog.dismiss()
+
+                val config = ScrcpyConfig(host = host, port = port)
+                ScrcpyLauncher.launch(this, config) {
+                    player.releaseForExternalMirror()
+                }
+            }
+        }
+
         activeDialog = dialog
         dialog.show()
     }

@@ -42,6 +42,7 @@ include(
     ":libmpv",
     ":libffmpeg",
     ":player",
-    ":tv-receiver"
+    ":tv-receiver",
+    ":cast-scrcpy"
 )
  

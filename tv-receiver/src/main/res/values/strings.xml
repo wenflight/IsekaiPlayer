@@ -25,4 +25,14 @@
     <string name="decoder_sw">mpv 软件解码（保底）</string>
     <string name="decoder_vulkan">mpv Vulkan（实验）</string>
     <string name="standby_decoder_fmt">解码模式：%s（按确定键切换）</string>
+    <string name="scrcpy_card_title">无线镜像 (scrcpy)</string>
+    <string name="scrcpy_card_hint_empty">按确定键输入手机局域网 IP（默认端口 5555）</string>
+    <string name="scrcpy_card_hint_saved">上次连接：%s（按确定键开始或修改）</string>
+    <string name="scrcpy_dialog_title">无线镜像 (scrcpy)</string>
+    <string name="scrcpy_dialog_host_hint">手机局域网 IP（例如 192.168.1.100）</string>
+    <string name="scrcpy_dialog_port_hint">ADB 端口（默认 5555）</string>
+    <string name="scrcpy_dialog_note">请确保手机已开启无线 ADB 5555 端口；首次连接请在手机上勾选“一律允许”。\n进入镜像前将自动释放当前播放器硬解资源。</string>
+    <string name="scrcpy_dialog_start">开始镜像</string>
+    <string name="scrcpy_error_invalid_host">请输入有效的手机局域网 IP</string>
+    <string name="scrcpy_error_invalid_port">端口号范围需为 1–65535</string>
 </resources>

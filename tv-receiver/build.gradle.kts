@@ -104,6 +104,7 @@ dependencies {
     implementation(project(":libmpv"))
     implementation(project(":libffmpeg"))
     implementation(project(":cast-protocol"))
+    implementation(project(":cast-scrcpy"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.media.exoplayer)

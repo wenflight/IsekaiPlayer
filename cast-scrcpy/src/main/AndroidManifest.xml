@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <!--
+            独立进程 :scrcpy：
+            1. 平时使用 IsekaiCast-TV 普通投屏时不占任何内存；
+            2. 退出镜像后直接结束子进程，确保 2GB 内存电视的 MediaCodec 句柄与缓冲 100% 回收。
+        -->
+        <activity
+            android:name="com.isekaicast.scrcpy.ui.ScrcpyMirrorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|navigation"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:launchMode="singleTask"
+            android:process=":scrcpy"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+    </application>
+</manifest>
