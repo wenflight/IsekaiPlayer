@@ -22,7 +22,7 @@ data class ScrcpyConfig(
     val host: String,
     val port: Int = 5555,
     /** 与 assets/scrcpy-server.jar 的版本严格一致 */
-    val serverVersion: String = "3.3.1",
+    val serverVersion: String = "3.3.4",
     val protocolVersion: ScrcpyProtocolVersion = ScrcpyProtocolVersion.V3,
     val videoCodec: ScrcpyVideoCodec = ScrcpyVideoCodec.H265,
     /** 1920 表示 1080p 低延迟档；设为 0 表示手机原生分辨率 */
