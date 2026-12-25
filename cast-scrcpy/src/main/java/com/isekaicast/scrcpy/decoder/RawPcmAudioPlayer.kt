@@ -3,6 +3,7 @@ package com.isekaicast.scrcpy.decoder
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.SystemClock
 import android.util.Log
 import java.io.Closeable
 
@@ -31,7 +32,20 @@ class RawPcmAudioPlayer : Closeable {
 
         val targetBuf = (minBuf * 2).coerceAtMost(BYTES_PER_MS * 60)
 
-        val track = AudioTrack.Builder()
+        val track = try {
+            buildAudioTrack(targetBuf, AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+        } catch (t: Throwable) {
+            Log.w(TAG, "LOW_LATENCY AudioTrack 创建失败，降级为普通模式", t)
+            buildAudioTrack(targetBuf, AudioTrack.PERFORMANCE_MODE_NONE)
+        }
+
+        track.play()
+        audioTrack = track
+        Log.i(TAG, "AudioTrack started, buffer=${targetBuf}B (~${targetBuf / BYTES_PER_MS}ms)")
+    }
+
+    private fun buildAudioTrack(bufferSizeBytes: Int, performanceMode: Int): AudioTrack {
+        return AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -46,20 +60,16 @@ class RawPcmAudioPlayer : Closeable {
                     .build()
             )
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(targetBuf)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setBufferSizeInBytes(bufferSizeBytes)
+            .setPerformanceMode(performanceMode)
             .build()
-
-        track.play()
-        audioTrack = track
-        Log.i(TAG, "AudioTrack started (LOW_LATENCY), buffer=${targetBuf}B (~${targetBuf / BYTES_PER_MS}ms)")
     }
 
     fun writePcm(pcmBytes: ByteArray) {
         val track = audioTrack ?: return
         if (pcmBytes.isEmpty()) return
 
-        val now = android.os.SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
         // 非阻塞写入：如果底层缓冲满，直接丢弃旧包实现追帧，防止音画滞后越积越大
         val written = track.write(pcmBytes, 0, pcmBytes.size, AudioTrack.WRITE_NON_BLOCKING)
         if (written < pcmBytes.size && lastWriteElapsedMs > 0 && now - lastWriteElapsedMs > MAX_DRIFT_DROP_MS) {

@@ -10,10 +10,14 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.ArrayDeque
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * 负责通过 ADB over TCP/IP 推送并拉起手机端 scrcpy-server，
  * 然后使用 forward 模式直接打开 localabstract 音视频流。
+ * 同时后台持续消费 server shell 日志流，防止管道阻塞并保留退出时的真实报错。
  */
 class ScrcpyAdbSession private constructor(
     private val dadb: Dadb,
@@ -22,10 +26,72 @@ class ScrcpyAdbSession private constructor(
     val audioStream: AdbStream?
 ) : Closeable {
 
+    private val recentServerLogs = ArrayDeque<String>(MAX_LOG_LINES)
+    private val shellExitedLatch = CountDownLatch(1)
+    private val logThread = Thread(
+        {
+            try {
+                val source = serverShellStream.source
+                while (!Thread.currentThread().isInterrupted) {
+                    val line = source.readUtf8Line() ?: break
+                    val trimmed = line.trim()
+                    if (trimmed.isNotEmpty()) {
+                        Log.i(TAG, "[server] $trimmed")
+                        synchronized(recentServerLogs) {
+                            if (recentServerLogs.size >= MAX_LOG_LINES) {
+                                recentServerLogs.removeFirst()
+                            }
+                            recentServerLogs.addLast(trimmed)
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                if (!Thread.currentThread().isInterrupted) {
+                    Log.d(TAG, "server shell log stream ended: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            } finally {
+                shellExitedLatch.countDown()
+            }
+        },
+        "scrcpy-server-log"
+    ).apply {
+        isDaemon = true
+        start()
+    }
+
+    /**
+     * 等待最多 [timeoutMs] 毫秒以便手机端剩余日志刷完，
+     * 优先返回包含关键错误字样的最近一行；若 shell 已退出则返回最后一条非空日志。
+     */
+    fun awaitShellSummary(timeoutMs: Long = 300L): String? {
+        runCatching { shellExitedLatch.await(timeoutMs, TimeUnit.MILLISECONDS) }
+        val exited = shellExitedLatch.count == 0L
+        val lines = synchronized(recentServerLogs) { recentServerLogs.toList() }
+        if (lines.isEmpty()) return null
+
+        val errorLine = lines.lastOrNull { line ->
+            val lower = line.lowercase()
+            lower.contains("error") ||
+                lower.contains("exception") ||
+                lower.contains("fatal") ||
+                lower.contains("could not") ||
+                lower.contains("failed")
+        }
+        val chosen = errorLine ?: if (exited) lines.last() else return null
+        return if (chosen.length > MAX_SUMMARY_LENGTH) {
+            chosen.take(MAX_SUMMARY_LENGTH) + "..."
+        } else {
+            chosen
+        }
+    }
+
     companion object {
         private const val TAG = "ScrcpyAdbSession"
         private const val ASSET_SERVER_NAME = "scrcpy-server.jar"
         private const val REMOTE_SERVER_PATH = "/data/local/tmp/scrcpy-server.jar"
+        private const val ADB_CONNECT_TIMEOUT_MS = 10_000
+        private const val MAX_LOG_LINES = 20
+        private const val MAX_SUMMARY_LENGTH = 120
 
         suspend fun open(
             context: Context,
@@ -36,7 +102,14 @@ class ScrcpyAdbSession private constructor(
 
             onStage("正在连接手机 ADB (${config.host}:${config.port})...")
             val keyPair = AdbKeyStore.loadOrCreate(context)
-            val dadb = Dadb.create(config.host, config.port, keyPair)
+            val dadb = Dadb.create(
+                config.host,
+                config.port,
+                keyPair,
+                ADB_CONNECT_TIMEOUT_MS,
+                0,
+                true
+            )
 
             var shellStream: AdbStream? = null
             var videoStream: AdbStream? = null
@@ -91,7 +164,9 @@ class ScrcpyAdbSession private constructor(
 
         private fun buildServerCommand(config: ScrcpyConfig, scidHex: String): String {
             val codecOptions = buildList {
-                add("i-frame-interval=${config.iFrameIntervalSec}")
+                if (config.iFrameIntervalSec > 0) {
+                    add("i-frame-interval=${config.iFrameIntervalSec}")
+                }
                 if (config.disableBFrames) {
                     add("max-bframes=0")
                 }
@@ -109,14 +184,17 @@ class ScrcpyAdbSession private constructor(
                 "video_codec=${config.videoCodec.serverArg}",
                 "video_bit_rate=${config.videoBitRate}",
                 "max_fps=${config.maxFps}",
-                "video_codec_options=$codecOptions",
                 "audio=${config.audioEnabled}",
                 "send_frame_meta=true",
                 "send_device_meta=true",
                 "send_codec_meta=true",
                 "send_dummy_byte=true",
-                "cleanup=true"
+                // 不修改手机 stay_awake/show_touches 等系统设置，关闭 cleanup 避免 fork 第二个进程及重连删 jar 竞态
+                "cleanup=false"
             )
+            if (codecOptions.isNotEmpty()) {
+                args.add("video_codec_options=$codecOptions")
+            }
             if (config.maxSize > 0) {
                 args.add("max_size=${config.maxSize}")
             }
@@ -147,6 +225,7 @@ class ScrcpyAdbSession private constructor(
     }
 
     override fun close() {
+        logThread.interrupt()
         runCatching { audioStream?.close() }
         runCatching { videoStream.close() }
         runCatching { serverShellStream.close() }

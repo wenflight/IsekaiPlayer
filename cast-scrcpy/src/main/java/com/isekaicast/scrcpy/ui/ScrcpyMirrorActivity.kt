@@ -23,6 +23,7 @@ import com.isekaicast.scrcpy.R
 import com.isekaicast.scrcpy.ScrcpyConfig
 import com.isekaicast.scrcpy.ScrcpyLauncher
 import com.isekaicast.scrcpy.ScrcpyState
+import com.isekaicast.scrcpy.ScrcpyVideoCodec
 import com.isekaicast.scrcpy.session.ScrcpyMirrorController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,8 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var quickHudPanel: LinearLayout
     private lateinit var btnReconnect: Button
     private lateinit var btnToggleResolution: Button
+    private lateinit var btnToggleCodec: Button
+    private lateinit var btnToggleAudio: Button
     private lateinit var btnDisconnect: Button
 
     private lateinit var currentConfig: ScrcpyConfig
@@ -89,9 +92,11 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
         quickHudPanel = findViewById(R.id.quickHudPanel)
         btnReconnect = findViewById(R.id.btnReconnect)
         btnToggleResolution = findViewById(R.id.btnToggleResolution)
+        btnToggleCodec = findViewById(R.id.btnToggleCodec)
+        btnToggleAudio = findViewById(R.id.btnToggleAudio)
         btnDisconnect = findViewById(R.id.btnDisconnect)
 
-        updateResolutionButtonLabel()
+        updateHudLabels()
 
         btnReconnect.setOnClickListener {
             hideHud()
@@ -100,7 +105,29 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
         btnToggleResolution.setOnClickListener {
             val nextMaxSize = if (currentConfig.maxSize == 0) 1920 else 0
             currentConfig = currentConfig.copy(maxSize = nextMaxSize)
-            updateResolutionButtonLabel()
+            updateHudLabels()
+            hideHud()
+            restartMirror()
+        }
+        btnToggleCodec.setOnClickListener {
+            val nextCodec = if (currentConfig.videoCodec == ScrcpyVideoCodec.H265) {
+                ScrcpyVideoCodec.H264
+            } else {
+                ScrcpyVideoCodec.H265
+            }
+            currentConfig = currentConfig.copy(
+                videoCodec = nextCodec,
+                videoBitRate = if (nextCodec == ScrcpyVideoCodec.H264) 10_000_000 else 12_000_000,
+                disableBFrames = false,
+                iFrameIntervalSec = 0
+            )
+            updateHudLabels()
+            hideHud()
+            restartMirror()
+        }
+        btnToggleAudio.setOnClickListener {
+            currentConfig = currentConfig.copy(audioEnabled = !currentConfig.audioEnabled)
+            updateHudLabels()
             hideHud()
             restartMirror()
         }
@@ -110,9 +137,18 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun setupController() {
-        controller = ScrcpyMirrorController(applicationContext) { videoW, videoH ->
-            runOnUiThread { adjustSurfaceAspectRatio(videoW, videoH) }
-        }
+        controller = ScrcpyMirrorController(
+            context = applicationContext,
+            onVideoSizeChanged = { videoW, videoH ->
+                runOnUiThread { adjustSurfaceAspectRatio(videoW, videoH) }
+            },
+            onEffectiveConfigChanged = { updatedConfig ->
+                runOnUiThread {
+                    currentConfig = updatedConfig
+                    updateHudLabels()
+                }
+            }
+        )
 
         uiScope.launch {
             controller.state.collect { state ->
@@ -142,11 +178,21 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun updateResolutionButtonLabel() {
+    private fun updateHudLabels() {
         btnToggleResolution.text = if (currentConfig.maxSize == 0) {
             "当前：原生（切 1080p）"
         } else {
             "当前：1080p（切原生）"
+        }
+        btnToggleCodec.text = if (currentConfig.videoCodec == ScrcpyVideoCodec.H265) {
+            "编码：H.265（切 H.264）"
+        } else {
+            "编码：H.264（切 H.265）"
+        }
+        btnToggleAudio.text = if (currentConfig.audioEnabled) {
+            "音频：开（点击关）"
+        } else {
+            "音频：关（点击开）"
         }
     }
 

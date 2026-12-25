@@ -29,12 +29,12 @@ data class ScrcpyConfig(
     val maxSize: Int = 1920,
     /** LOK-350 面板为 60Hz，锁定 60fps 避免无谓积压 */
     val maxFps: Int = 60,
-    /** 局域网 5GHz 推荐 16M-24M (H.265) 或 20M-35M (H.264) */
-    val videoBitRate: Int = 20_000_000,
+    /** 局域网 5GHz 推荐 10M-16M (H.265) / 8M-12M (H.264)，兼顾清晰度与 ADB-over-WiFi 稳定性 */
+    val videoBitRate: Int = 12_000_000,
     /** 开启音频并通过 raw PCM 传输（零编解码延迟、零第三方音频库体积） */
     val audioEnabled: Boolean = true,
-    /** 帧内间隔（秒），越小切屏/恢复越快 */
-    val iFrameIntervalSec: Int = 2,
-    /** 禁止 B 帧，消除解码重排延迟 */
-    val disableBFrames: Boolean = true
+    /** 帧内间隔（秒），0 表示不强制下发，沿用手机编码器原生稳定设置 */
+    val iFrameIntervalSec: Int = 0,
+    /** 禁止 B 帧；默认 false 避免 max-bframes=0 与部分手机 H.265 硬编冲突 */
+    val disableBFrames: Boolean = false
 ) : Serializable
