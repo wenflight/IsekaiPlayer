@@ -11,11 +11,13 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
+import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -164,11 +166,39 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
         }
 
         setupListeners()
+        ensureStandbyFocus(preferScrcpy = true)
 
         uiScope.launch {
             player.state.collectLatest { state ->
                 latestState = state
                 renderState(state)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ensureStandbyFocus(preferScrcpy = true)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            ensureStandbyFocus(preferScrcpy = true)
+        }
+    }
+
+    private fun ensureStandbyFocus(preferScrcpy: Boolean = true) {
+        if (standbyContainer.visibility != View.VISIBLE || activeDialog != null) return
+        if (btnStandbyDecoder.hasFocus() || cardScrcpyMirror.hasFocus()) return
+        val target: View = if (preferScrcpy) cardScrcpyMirror else btnStandbyDecoder
+        target.post {
+            if (standbyContainer.visibility == View.VISIBLE &&
+                activeDialog == null &&
+                !btnStandbyDecoder.hasFocus() &&
+                !cardScrcpyMirror.hasFocus()
+            ) {
+                target.requestFocus()
             }
         }
     }
@@ -230,6 +260,12 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
                 }
             }
         }
+        surfaceView.isFocusable = false
+        surfaceView.isFocusableInTouchMode = false
+        videoFrame.isFocusable = false
+        videoFrame.isFocusableInTouchMode = false
+        subtitleView.isFocusable = false
+        subtitleView.isFocusableInTouchMode = false
 
         btnStandbyDecoder.setOnClickListener {
             showDecoderDialog()
@@ -355,6 +391,32 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (standbyContainer.visibility == View.VISIBLE) {
+            if (activeDialog == null) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        btnStandbyDecoder.requestFocus()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        cardScrcpyMirror.requestFocus()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (!btnStandbyDecoder.hasFocus() && !cardScrcpyMirror.hasFocus()) {
+                            cardScrcpyMirror.requestFocus()
+                        }
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER -> {
+                        if (!btnStandbyDecoder.hasFocus() && !cardScrcpyMirror.hasFocus()) {
+                            cardScrcpyMirror.requestFocus()
+                            return true
+                        }
+                    }
+                }
+            }
             return super.onKeyDown(keyCode, event)
         }
 
@@ -523,6 +585,8 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
                 activeDialog = null
                 if (controlsOverlay.visibility == View.VISIBLE) {
                     scheduleHideControls()
+                } else if (standbyContainer.visibility == View.VISIBLE) {
+                    ensureStandbyFocus(preferScrcpy = false)
                 }
             }
             .create()
@@ -547,29 +611,32 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
         val savedHost = prefs.getString(KEY_SCRCPY_HOST, "").orEmpty()
         val savedPort = prefs.getInt(KEY_SCRCPY_PORT, DEFAULT_SCRCPY_PORT)
 
+        val dialogContext = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         val padH = (24 * resources.displayMetrics.density).toInt()
         val padV = (12 * resources.displayMetrics.density).toInt()
-        val container = LinearLayout(this).apply {
+        val container = LinearLayout(dialogContext).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, 0)
         }
 
-        val hostInput = EditText(this).apply {
+        val hostInput = EditText(dialogContext).apply {
             hint = getString(R.string.scrcpy_dialog_host_hint)
             setText(savedHost)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isSingleLine = true
             setSelection(text.length)
         }
 
-        val portInput = EditText(this).apply {
+        val portInput = EditText(dialogContext).apply {
             hint = getString(R.string.scrcpy_dialog_port_hint)
             setText(savedPort.toString())
             inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isSingleLine = true
         }
 
-        val noteView = TextView(this).apply {
+        val noteView = TextView(dialogContext).apply {
             text = getString(R.string.scrcpy_dialog_note)
             setTextColor(Color.LTGRAY)
             textSize = 13f
@@ -585,7 +652,10 @@ class TvReceiverActivity : Activity(), SurfaceHolder.Callback {
             .setView(container)
             .setPositiveButton(R.string.scrcpy_dialog_start, null)
             .setNegativeButton(android.R.string.cancel, null)
-            .setOnDismissListener { activeDialog = null }
+            .setOnDismissListener {
+                activeDialog = null
+                ensureStandbyFocus(preferScrcpy = true)
+            }
             .create()
 
         dialog.setOnShowListener {
