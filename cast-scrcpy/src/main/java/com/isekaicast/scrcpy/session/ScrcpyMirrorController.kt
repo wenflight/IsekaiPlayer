@@ -27,10 +27,10 @@ import kotlinx.coroutines.launch
 
 /**
  * 统筹无线 scrcpy 会话生命周期：
- * - ADB 建链 & 推送 server（后台消费 shell 日志）
- * - 视频/音频双协程并发解码
+ * - 高速 FastAdbClient 建链 & 推送 server（后台消费 shell 日志）
+ * - 网络读流与三段异步硬解完全解耦，音频独立协程运行
  * - 严格先释放旧连接与解码器再退避重连，避免重连竞态
- * - 连续快速断连时自动降级（H.265 -> H.264 10Mbps，进一步失败则关闭音频）
+ * - 连续快速断连时自动降级（关闭 lowLatencyEncoder -> H.264 8Mbps -> 关闭音频）
  */
 class ScrcpyMirrorController(
     private val context: Context,
@@ -43,16 +43,22 @@ class ScrcpyMirrorController(
         private const val MAX_RETRY_DELAY_MS = 10_000L
         private const val STABLE_SESSION_MS = 10_000L
         private const val RAPID_DROP_THRESHOLD_MS = 8_000L
-        private const val FALLBACK_H264_AFTER_DROPS = 2
-        private const val FALLBACK_NO_AUDIO_AFTER_DROPS = 4
-        private const val FALLBACK_H264_BITRATE = 10_000_000
+        private const val FALLBACK_NO_LOW_LATENCY_AFTER_DROPS = 2
+        private const val FALLBACK_H264_AFTER_DROPS = 3
+        private const val FALLBACK_NO_AUDIO_AFTER_DROPS = 5
+        private const val FALLBACK_H264_BITRATE = 8_000_000
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sessionJob: Job? = null
 
+    @Volatile
+    private var activeVideoDecoder: LowLatencyVideoDecoder? = null
+
     private val _state = MutableStateFlow<ScrcpyState>(ScrcpyState.Idle)
     val state: StateFlow<ScrcpyState> = _state.asStateFlow()
+
+    fun currentRenderedFps(): Int = activeVideoDecoder?.renderedFps ?: 0
 
     fun start(config: ScrcpyConfig, surface: Surface) {
         stopSessionOnly()
@@ -81,12 +87,14 @@ class ScrcpyMirrorController(
                     val header = ScrcpyDemuxer.readVideoHeader(videoSource, activeConfig.protocolVersion)
                     streamStartedAtMs = SystemClock.elapsedRealtime()
 
+                    val transport = adbSession.transportLabel
                     videoDecoder = LowLatencyVideoDecoder(
                         mimeType = header.mimeType,
                         surface = surface,
                         operatingFps = activeConfig.maxFps,
                         onVideoSizeChanged = onVideoSizeChanged
                     )
+                    activeVideoDecoder = videoDecoder
                     if (header.initialWidth > 0 && header.initialHeight > 0) {
                         videoDecoder.configure(header.initialWidth, header.initialHeight)
                     }
@@ -95,7 +103,8 @@ class ScrcpyMirrorController(
                         deviceName = header.deviceName.ifBlank { activeConfig.host },
                         width = header.initialWidth,
                         height = header.initialHeight,
-                        codecLabel = activeConfig.videoCodec.name
+                        codecLabel = activeConfig.videoCodec.name,
+                        transportLabel = transport
                     )
 
                     // 启动音频协程（音频失败不影响视频主链路）
@@ -106,11 +115,12 @@ class ScrcpyMirrorController(
                                 val audioSource = audioStream.source
                                 val audioCodecId = ScrcpyDemuxer.readAudioCodecId(audioSource)
                                 if (audioCodecId == ScrcpyDemuxer.CODEC_RAW_AUDIO) {
-                                    audioPlayer = RawPcmAudioPlayer().also { it.start() }
+                                    val player = RawPcmAudioPlayer().also { it.start() }
+                                    audioPlayer = player
                                     while (isActive) {
                                         val audioFrame = ScrcpyDemuxer.readAudioPacket(audioSource, activeConfig.protocolVersion)
                                         if (!audioFrame.isConfig) {
-                                            audioPlayer?.writePcm(audioFrame.data)
+                                            player.writePcm(audioFrame.data)
                                         }
                                     }
                                 } else {
@@ -124,7 +134,7 @@ class ScrcpyMirrorController(
                         }
                     }
 
-                    // 主循环：持续读取视频包并立即喂入硬解器
+                    // 主循环：只做高速解包与异步 enqueue，与硬解彻底解耦
                     while (isActive) {
                         if (streamStartedAtMs > 0L &&
                             (attempt > 0 || rapidDropCount > 0) &&
@@ -141,11 +151,12 @@ class ScrcpyMirrorController(
                                     deviceName = header.deviceName.ifBlank { activeConfig.host },
                                     width = packet.width,
                                     height = packet.height,
-                                    codecLabel = activeConfig.videoCodec.name
+                                    codecLabel = activeConfig.videoCodec.name,
+                                    transportLabel = transport
                                 )
                             }
                             is ScrcpyPacket.MediaFrame -> {
-                                videoDecoder.decode(packet)
+                                videoDecoder.enqueue(packet)
                             }
                         }
                     }
@@ -154,10 +165,9 @@ class ScrcpyMirrorController(
                 } catch (t: Throwable) {
                     failure = t
                     Log.w(TAG, "投屏链路中断，准备清理并重连", t)
-                    // 在关闭 adbSession 前等待手机端 server 剩余日志刷完
                     serverHint = adbSession?.awaitShellSummary(300L)
                 } finally {
-                    // 关键顺序：必须先彻底释放旧会话、音视频流与硬解器，再进入退避等待
+                    activeVideoDecoder = null
                     audioJob?.cancel()
                     runCatching { audioPlayer?.close() }
                     runCatching { videoDecoder?.close() }
@@ -171,7 +181,14 @@ class ScrcpyMirrorController(
                         val elapsedMs = SystemClock.elapsedRealtime() - streamStartedAtMs
                         if (elapsedMs < RAPID_DROP_THRESHOLD_MS) {
                             rapidDropCount++
-                            if (rapidDropCount >= FALLBACK_H264_AFTER_DROPS &&
+                            if (rapidDropCount >= FALLBACK_NO_LOW_LATENCY_AFTER_DROPS &&
+                                effectiveConfig.lowLatencyEncoder
+                            ) {
+                                effectiveConfig = effectiveConfig.copy(lowLatencyEncoder = false)
+                                onEffectiveConfigChanged(effectiveConfig)
+                                fallbackNote = "关闭编码器低延迟键"
+                                Log.w(TAG, "连续快速断连($rapidDropCount 次)，自动关闭 lowLatencyEncoder")
+                            } else if (rapidDropCount >= FALLBACK_H264_AFTER_DROPS &&
                                 effectiveConfig.videoCodec == ScrcpyVideoCodec.H265
                             ) {
                                 effectiveConfig = effectiveConfig.copy(
@@ -182,7 +199,7 @@ class ScrcpyMirrorController(
                                 )
                                 onEffectiveConfigChanged(effectiveConfig)
                                 fallbackNote = "自动切 H.264"
-                                Log.w(TAG, "连续快速断连($rapidDropCount 次)，自动降级为 H.264 10Mbps")
+                                Log.w(TAG, "连续快速断连($rapidDropCount 次)，自动降级为 H.264 8Mbps")
                             } else if (rapidDropCount >= FALLBACK_NO_AUDIO_AFTER_DROPS &&
                                 effectiveConfig.audioEnabled
                             ) {
@@ -222,6 +239,7 @@ class ScrcpyMirrorController(
     fun stopSessionOnly() {
         sessionJob?.cancel()
         sessionJob = null
+        activeVideoDecoder = null
         _state.value = ScrcpyState.Stopped
     }
 

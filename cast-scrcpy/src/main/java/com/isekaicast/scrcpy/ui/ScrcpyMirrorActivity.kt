@@ -48,6 +48,7 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var surfaceView: SurfaceView
     private lateinit var statusBanner: TextView
     private lateinit var quickHudPanel: LinearLayout
+    private lateinit var hudStatsText: TextView
     private lateinit var btnReconnect: Button
     private lateinit var btnToggleResolution: Button
     private lateinit var btnToggleCodec: Button
@@ -64,7 +65,16 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
     private var isHudVisible = false
     private var isExplicitExit = false
 
+    private var latestStreamState: ScrcpyState.Streaming? = null
+
     private val autoHideHudRunnable = Runnable { hideHud() }
+    private val statsRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!isHudVisible) return
+            updateHudStats()
+            mainHandler.postDelayed(this, 500L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +100,7 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
         surfaceView = findViewById(R.id.mirrorSurfaceView)
         statusBanner = findViewById(R.id.statusBanner)
         quickHudPanel = findViewById(R.id.quickHudPanel)
+        hudStatsText = findViewById(R.id.hudStatsText)
         btnReconnect = findViewById(R.id.btnReconnect)
         btnToggleResolution = findViewById(R.id.btnToggleResolution)
         btnToggleCodec = findViewById(R.id.btnToggleCodec)
@@ -117,7 +128,7 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
             }
             currentConfig = currentConfig.copy(
                 videoCodec = nextCodec,
-                videoBitRate = if (nextCodec == ScrcpyVideoCodec.H264) 10_000_000 else 12_000_000,
+                videoBitRate = if (nextCodec == ScrcpyVideoCodec.H264) 8_000_000 else 10_000_000,
                 disableBFrames = false,
                 iFrameIntervalSec = 0
             )
@@ -162,7 +173,11 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
                         statusBanner.text = state.stage
                     }
                     is ScrcpyState.Streaming -> {
+                        latestStreamState = state
                         statusBanner.visibility = View.GONE
+                        if (isHudVisible) {
+                            updateHudStats()
+                        }
                     }
                     is ScrcpyState.Reconnecting -> {
                         statusBanner.visibility = View.VISIBLE
@@ -279,6 +294,9 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
         isHudVisible = true
         rootContainer.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         quickHudPanel.visibility = View.VISIBLE
+        updateHudStats()
+        mainHandler.removeCallbacks(statsRefreshRunnable)
+        mainHandler.postDelayed(statsRefreshRunnable, 500L)
         btnReconnect.requestFocus()
         rescheduleHudAutoHide()
     }
@@ -286,9 +304,23 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
     private fun hideHud() {
         isHudVisible = false
         mainHandler.removeCallbacks(autoHideHudRunnable)
+        mainHandler.removeCallbacks(statsRefreshRunnable)
         quickHudPanel.visibility = View.GONE
         rootContainer.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         rootContainer.requestFocus()
+    }
+
+    private fun updateHudStats() {
+        val stream = latestStreamState
+        if (stream == null) {
+            hudStatsText.visibility = View.GONE
+            return
+        }
+        val fps = if (::controller.isInitialized) controller.currentRenderedFps() else 0
+        val resText = if (stream.width > 0 && stream.height > 0) "${stream.width}x${stream.height}" else "-"
+        val transport = stream.transportLabel.ifBlank { "ADB" }
+        hudStatsText.text = "${stream.codecLabel} $resText  |  ${fps} fps  |  $transport"
+        hudStatsText.visibility = View.VISIBLE
     }
 
     private fun rescheduleHudAutoHide() {
@@ -351,6 +383,7 @@ class ScrcpyMirrorActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoHideHudRunnable)
+        mainHandler.removeCallbacks(statsRefreshRunnable)
         uiScope.cancel()
         if (::controller.isInitialized) {
             controller.release()

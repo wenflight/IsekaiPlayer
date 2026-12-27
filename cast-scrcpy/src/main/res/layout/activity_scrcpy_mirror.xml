@@ -52,6 +52,16 @@
         android:visibility="gone">
 
         <TextView
+            android:id="@+id/hudStatsText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text=""
+            android:textColor="#FF38BDF8"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/hudHintText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

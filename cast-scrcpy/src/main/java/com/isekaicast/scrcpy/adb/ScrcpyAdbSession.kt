@@ -3,8 +3,6 @@ package com.isekaicast.scrcpy.adb
 import android.content.Context
 import android.util.Log
 import com.isekaicast.scrcpy.ScrcpyConfig
-import dadb.AdbStream
-import dadb.Dadb
 import kotlinx.coroutines.delay
 import java.io.Closeable
 import java.io.File
@@ -15,16 +13,18 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * 负责通过 ADB over TCP/IP 推送并拉起手机端 scrcpy-server，
+ * 负责通过高速 FastAdbClient（TCP_NODELAY + delayed_ack 突发窗口）推送并拉起手机端 scrcpy-server，
  * 然后使用 forward 模式直接打开 localabstract 音视频流。
  * 同时后台持续消费 server shell 日志流，防止管道阻塞并保留退出时的真实报错。
  */
 class ScrcpyAdbSession private constructor(
-    private val dadb: Dadb,
-    private val serverShellStream: AdbStream,
-    val videoStream: AdbStream,
-    val audioStream: AdbStream?
+    private val adbClient: FastAdbClient,
+    private val serverShellStream: FastAdbClient.FastAdbStream,
+    val videoStream: FastAdbClient.FastAdbStream,
+    val audioStream: FastAdbClient.FastAdbStream?
 ) : Closeable {
+
+    val transportLabel: String get() = adbClient.transportLabel
 
     private val recentServerLogs = ArrayDeque<String>(MAX_LOG_LINES)
     private val shellExitedLatch = CountDownLatch(1)
@@ -89,7 +89,6 @@ class ScrcpyAdbSession private constructor(
         private const val TAG = "ScrcpyAdbSession"
         private const val ASSET_SERVER_NAME = "scrcpy-server.jar"
         private const val REMOTE_SERVER_PATH = "/data/local/tmp/scrcpy-server.jar"
-        private const val ADB_CONNECT_TIMEOUT_MS = 10_000
         private const val MAX_LOG_LINES = 20
         private const val MAX_SUMMARY_LENGTH = 120
 
@@ -101,41 +100,34 @@ class ScrcpyAdbSession private constructor(
             val localServerFile = extractServerAsset(context)
 
             onStage("正在连接手机 ADB (${config.host}:${config.port})...")
-            val keyPair = AdbKeyStore.loadOrCreate(context)
-            val dadb = Dadb.create(
-                config.host,
-                config.port,
-                keyPair,
-                ADB_CONNECT_TIMEOUT_MS,
-                0,
-                true
-            )
+            val credentials = AdbKeyStore.loadCredentials(context)
+            val adbClient = FastAdbClient.connect(config.host, config.port, credentials)
 
-            var shellStream: AdbStream? = null
-            var videoStream: AdbStream? = null
-            var audioStream: AdbStream? = null
+            var shellStream: FastAdbClient.FastAdbStream? = null
+            var videoStream: FastAdbClient.FastAdbStream? = null
+            var audioStream: FastAdbClient.FastAdbStream? = null
 
             try {
                 onStage("正在推送 scrcpy-server 到手机...")
-                dadb.push(localServerFile, REMOTE_SERVER_PATH)
+                adbClient.pushFile(localServerFile, REMOTE_SERVER_PATH)
 
                 val scid = SecureRandom().nextInt(0x7FFFFFFF)
                 val scidHex = String.format("%08x", scid)
                 val command = buildServerCommand(config, scidHex)
-                Log.i(TAG, "Launching server: $command")
+                Log.i(TAG, "Launching server (${adbClient.transportLabel}): $command")
 
                 onStage("正在启动手机端编码服务...")
-                shellStream = dadb.open("shell:$command")
+                shellStream = adbClient.open("shell:$command")
 
                 val socketName = "localabstract:scrcpy_$scidHex"
-                videoStream = openAbstractSocketWithRetry(dadb, socketName, maxAttempts = 40, intervalMs = 100L)
+                videoStream = openAbstractSocketWithRetry(adbClient, socketName, maxAttempts = 40, intervalMs = 80L)
 
                 if (config.audioEnabled) {
-                    audioStream = openAbstractSocketWithRetry(dadb, socketName, maxAttempts = 20, intervalMs = 50L)
+                    audioStream = openAbstractSocketWithRetry(adbClient, socketName, maxAttempts = 20, intervalMs = 40L)
                 }
 
                 return ScrcpyAdbSession(
-                    dadb = dadb,
+                    adbClient = adbClient,
                     serverShellStream = shellStream,
                     videoStream = videoStream,
                     audioStream = audioStream
@@ -144,7 +136,7 @@ class ScrcpyAdbSession private constructor(
                 runCatching { audioStream?.close() }
                 runCatching { videoStream?.close() }
                 runCatching { shellStream?.close() }
-                runCatching { dadb.close() }
+                runCatching { adbClient.close() }
                 throw t
             }
         }
@@ -164,6 +156,11 @@ class ScrcpyAdbSession private constructor(
 
         private fun buildServerCommand(config: ScrcpyConfig, scidHex: String): String {
             val codecOptions = buildList {
+                if (config.lowLatencyEncoder) {
+                    // 对应 scrcpy v4.0+ #6670：实时优先级 + 1 进 1 出低延迟无前瞻编码
+                    add("priority=0")
+                    add("latency=1")
+                }
                 if (config.iFrameIntervalSec > 0) {
                     add("i-frame-interval=${config.iFrameIntervalSec}")
                 }
@@ -206,15 +203,15 @@ class ScrcpyAdbSession private constructor(
         }
 
         private suspend fun openAbstractSocketWithRetry(
-            dadb: Dadb,
+            adbClient: FastAdbClient,
             destination: String,
             maxAttempts: Int,
             intervalMs: Long
-        ): AdbStream {
+        ): FastAdbClient.FastAdbStream {
             var lastError: Throwable? = null
             repeat(maxAttempts) {
                 try {
-                    return dadb.open(destination)
+                    return adbClient.open(destination)
                 } catch (t: Throwable) {
                     lastError = t
                     delay(intervalMs)
@@ -229,6 +226,6 @@ class ScrcpyAdbSession private constructor(
         runCatching { audioStream?.close() }
         runCatching { videoStream.close() }
         runCatching { serverShellStream.close() }
-        runCatching { dadb.close() }
+        runCatching { adbClient.close() }
     }
 }

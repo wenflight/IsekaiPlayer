@@ -17,7 +17,7 @@ class RawPcmAudioPlayer : Closeable {
         private const val TAG = "RawPcmAudioPlayer"
         private const val SAMPLE_RATE = 48_000
         private const val BYTES_PER_MS = SAMPLE_RATE * 2 * 2 / 1000 // 192 bytes/ms
-        private const val MAX_DRIFT_DROP_MS = 90L
+        private const val MAX_DRIFT_DROP_MS = 45L
     }
 
     private var audioTrack: AudioTrack? = null
@@ -28,9 +28,9 @@ class RawPcmAudioPlayer : Closeable {
             SAMPLE_RATE,
             AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(BYTES_PER_MS * 40)
+        ).coerceAtLeast(BYTES_PER_MS * 20)
 
-        val targetBuf = (minBuf * 2).coerceAtMost(BYTES_PER_MS * 60)
+        val targetBuf = minBuf.coerceAtLeast(BYTES_PER_MS * 32).coerceAtMost(maxOf(minBuf, BYTES_PER_MS * 40))
 
         val track = try {
             buildAudioTrack(targetBuf, AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
