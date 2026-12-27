@@ -101,7 +101,12 @@ class ScrcpyAdbSession private constructor(
 
             onStage("正在连接手机 ADB (${config.host}:${config.port})...")
             val credentials = AdbKeyStore.loadCredentials(context)
-            val adbClient = FastAdbClient.connect(config.host, config.port, credentials)
+            var adbClient = FastAdbClient.connect(
+                config.host,
+                config.port,
+                credentials,
+                enableDelayedAck = true
+            )
 
             var shellStream: FastAdbClient.FastAdbStream? = null
             var videoStream: FastAdbClient.FastAdbStream? = null
@@ -109,7 +114,23 @@ class ScrcpyAdbSession private constructor(
 
             try {
                 onStage("正在推送 scrcpy-server 到手机...")
-                adbClient.pushFile(localServerFile, REMOTE_SERVER_PATH)
+                try {
+                    adbClient.pushFile(localServerFile, REMOTE_SERVER_PATH)
+                } catch (e: IOException) {
+                    if (adbClient.supportsDelayedAck) {
+                        Log.w(TAG, "delayed_ack 模式下推送/打开流被拒，自动回退普通 TCP_NODELAY 模式重试", e)
+                        runCatching { adbClient.close() }
+                        adbClient = FastAdbClient.connect(
+                            config.host,
+                            config.port,
+                            credentials,
+                            enableDelayedAck = false
+                        )
+                        adbClient.pushFile(localServerFile, REMOTE_SERVER_PATH)
+                    } else {
+                        throw e
+                    }
+                }
 
                 val scid = SecureRandom().nextInt(0x7FFFFFFF)
                 val scidHex = String.format("%08x", scid)

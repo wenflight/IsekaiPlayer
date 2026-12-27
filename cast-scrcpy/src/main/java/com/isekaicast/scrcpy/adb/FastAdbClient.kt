@@ -126,7 +126,9 @@ class FastAdbClient private constructor(
             CMD_CLSE -> {
                 streams.remove(localId)
                 stream.onRemoteClose()
-                runCatching { sendFrame(CMD_CLSE, localId, header.arg0, null, 0, 0) }
+                if (header.arg0 != 0) {
+                    runCatching { sendFrame(CMD_CLSE, localId, header.arg0, null, 0, 0) }
+                }
             }
         }
     }
@@ -136,7 +138,7 @@ class FastAdbClient private constructor(
             throw IOException("ADB connection is closed", readerFailure)
         }
         val localId = nextLocalId.getAndIncrement()
-        val stream = FastAdbStream(localId)
+        val stream = FastAdbStream(localId, destination)
         streams[localId] = stream
 
         val destBytes = (destination + "\u0000").toByteArray(StandardCharsets.UTF_8)
@@ -253,7 +255,10 @@ class FastAdbClient private constructor(
         streams.clear()
     }
 
-    inner class FastAdbStream internal constructor(val localId: Int) : Closeable {
+    inner class FastAdbStream internal constructor(
+        val localId: Int,
+        private val destination: String
+    ) : Closeable {
         @Volatile
         internal var remoteId: Int = 0
 
@@ -379,7 +384,7 @@ class FastAdbClient private constructor(
         internal fun onRemoteClose() {
             remoteClosed.set(true)
             if (opened.compareAndSet(false, true)) {
-                openError = IOException("ADB 流被手机端拒绝或关闭")
+                openError = IOException("ADB 流被手机端拒绝或关闭 ($destination, delayedAck=$supportsDelayedAck)")
                 openLatch.countDown()
             }
             synchronized(writeWindowLock) {
@@ -485,13 +490,21 @@ class FastAdbClient private constructor(
         private const val SYNC_DATA_MAX_SIZE = 64 * 1024
         private const val DEFAULT_FILE_MODE = 33188 // 0100644
 
-        private const val CLIENT_BANNER =
-            "host::features=shell_v2,cmd,stat_v2,ls_v2,fixed_push_mkdir,apex,abb,fixed_push_symlink_timestamp,abb_exec,delayed_ack\u0000"
+        // 注意：AOSP adbd parse_banner 按 payload 长度构造 std::string_view，末尾不可带 \u0000，
+        // 否则最后一个特性名会变成 "delayed_ack\0" 导致协商失败并拒绝 A_OPEN(arg1!=0)。
+        private const val CLIENT_BANNER_BURST =
+            "host::features=delayed_ack,shell_v2,cmd,stat_v2,ls_v2,fixed_push_mkdir,apex,abb,fixed_push_symlink_timestamp,abb_exec"
+        private const val CLIENT_BANNER_LEGACY = "host::"
 
         private val EMPTY_BYTES = ByteArray(0)
         private val EOF_SENTINEL = ByteArray(0)
 
-        fun connect(host: String, port: Int, credentials: AdbRsaCredentials): FastAdbClient {
+        fun connect(
+            host: String,
+            port: Int,
+            credentials: AdbRsaCredentials,
+            enableDelayedAck: Boolean = true
+        ): FastAdbClient {
             val socket = Socket()
             try {
                 socket.tcpNoDelay = true
@@ -503,7 +516,8 @@ class FastAdbClient private constructor(
                 val input = BufferedInputStream(socket.getInputStream(), INPUT_STREAM_BUF)
                 val output = BufferedOutputStream(socket.getOutputStream(), OUTPUT_STREAM_BUF)
 
-                val bannerBytes = CLIENT_BANNER.toByteArray(StandardCharsets.UTF_8)
+                val banner = if (enableDelayedAck) CLIENT_BANNER_BURST else CLIENT_BANNER_LEGACY
+                val bannerBytes = banner.toByteArray(StandardCharsets.UTF_8)
                 writeHandshakeFrame(output, CMD_CNXN, A_VERSION_SKIP_CHECKSUM, MAX_PAYLOAD_SIZE, bannerBytes)
 
                 val headerBuf = ByteArray(HEADER_SIZE)
@@ -545,7 +559,7 @@ class FastAdbClient private constructor(
                             val connStr = String(payload, StandardCharsets.UTF_8)
                             val features = parseFeatures(connStr)
                             val skipChecksum = deviceVersion >= A_VERSION_SKIP_CHECKSUM
-                            val supportsDelayedAck = features.contains("delayed_ack")
+                            val supportsDelayedAck = enableDelayedAck && features.contains("delayed_ack")
                             Log.i(
                                 TAG,
                                 "ADB connected: version=0x${deviceVersion.toString(16)} maxPayload=$deviceMaxPayload skipCrc=$skipChecksum delayedAck=$supportsDelayedAck"
